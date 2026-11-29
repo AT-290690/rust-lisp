@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b0d0dc9.js";
+            window.path_to_searchindex_js = "../searchindex-5913791f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -185,28 +185,7 @@
 <p>Closed enums remain typed values even though their runtime representation is a
 compact <code>i32</code> tag. That makes them suitable for exhaustive dispatch and fast
 table keys.</p>
-<pre><code class="language-que">; A closed enum can be used as a typed hash-table key and survives
-; serialize/deserialize when the destination type is declared.
-
-(enum Shape Rock Paper Scissors)
-
-(sig points [[{ Shape Int }]])
-(let points (Table/new))
-(Table/set! Rock 1 points)
-(Table/set! Scissors 2 points)
-
-(let text (serialize points))
-
-; `deserialize` needs a concrete expected type.
-(sig restored [[{ Shape Int }]])
-(let restored (deserialize text))
-
-(let score (Table/get-unsafe Rock restored))
-
-(match Rock
-  Rock score
-  Paper 0
-  Scissors 0)
+<pre><code class="language-que">{{#include ../../../examples/demo/04-enum-table-round-trip.que}}
 </code></pre>
 <p>The runnable source is
 <a href="https://github.com/AT-290690/que-script/blob/main/examples/demo/04-enum-table-round-trip.que"><code>examples/demo/04-enum-table-round-trip.que</code></a>.

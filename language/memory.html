@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b0d0dc9.js";
+            window.path_to_searchindex_js = "../searchindex-5913791f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -280,9 +280,11 @@ their storage is available for reuse without a tracing-GC pause.</p>
 <p>Reference counting has a cost when a managed value is shared. Calque’s
 optimizer removes redundant retain/release pairs, transfers ownership of fresh
 values, and specializes known vector paths where it can. Use <code>que explain program.que --opt</code> when investigating retained/released work in a hot path.</p>
-<p><code>--debug</code> and <code>--opt</code> use the same ownership semantics. Debug mode adds safety
-guards; optimized mode may remove proven-safe checks and redundant ownership
-traffic, but it never makes cycles valid.</p>
+<p>Default checked execution, <code>--debug</code>, and <code>--opt</code> use the same ownership
+semantics. Checked execution keeps safety guards except where the compiler can
+prove one redundant; debug mode also reports static-analysis warnings. <code>--opt</code>
+may remove the optional runtime guards and redundant ownership traffic, but it
+never makes cycles valid.</p>
 <p>The rule also matters at FFI boundaries. A custom Wasm host that constructs or
 retains Calque-managed values must obey the runtime ownership convention. Do
 not use a host import to manufacture a cyclic Calque object; it bypasses the

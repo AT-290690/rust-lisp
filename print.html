@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9b0d0dc9.js";
+            window.path_to_searchindex_js = "searchindex-5913791f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-214c4c87.js"></script>
@@ -1494,9 +1494,11 @@ their storage is available for reuse without a tracing-GC pause.</p>
 <p>Reference counting has a cost when a managed value is shared. Calque’s
 optimizer removes redundant retain/release pairs, transfers ownership of fresh
 values, and specializes known vector paths where it can. Use <code>que explain program.que --opt</code> when investigating retained/released work in a hot path.</p>
-<p><code>--debug</code> and <code>--opt</code> use the same ownership semantics. Debug mode adds safety
-guards; optimized mode may remove proven-safe checks and redundant ownership
-traffic, but it never makes cycles valid.</p>
+<p>Default checked execution, <code>--debug</code>, and <code>--opt</code> use the same ownership
+semantics. Checked execution keeps safety guards except where the compiler can
+prove one redundant; debug mode also reports static-analysis warnings. <code>--opt</code>
+may remove the optional runtime guards and redundant ownership traffic, but it
+never makes cycles valid.</p>
 <p>The rule also matters at FFI boundaries. A custom Wasm host that constructs or
 retains Calque-managed values must obey the runtime ownership convention. Do
 not use a host import to manufacture a cyclic Calque object; it bypasses the
@@ -2012,9 +2014,12 @@ also produce <code>nil</code>. It is appropriate when the guarded operation is a
 <pre><code class="language-que">(when (+/safe? total amount)
   (alter! total (+ total amount)))
 </code></pre>
-<p>Debug execution additionally inserts runtime guards for configured checks;
-optimized execution assumes the program’s invariants. For this reason, first
-use <code>--debug</code>, address real warnings, then benchmark with <code>--opt</code>.</p>
+<p>Default execution (also available explicitly as <code>--checked</code>) optimizes the
+program while retaining runtime guards unless a static proof establishes that a
+particular bounds check is safe to remove. <code>--debug</code> uses that same checked
+mode and additionally prints static-analysis warnings. <code>--opt</code> assumes the
+program’s invariants and disables the optional runtime guards; use it for
+benchmarking only after checked execution is clean.</p>
 <h2 id="termination"><a class="header" href="#termination">Termination</a></h2>
 <p>Counter loops and many recursive calls have an inferred measure. For example,
 a counter initialized at zero, tested against a bound, and incremented toward
@@ -2737,7 +2742,253 @@ built-in operations through Calque’s WASI adapter, but it does not load arbitr
 user host modules from command-line configuration. A program containing a
 custom <code>extern</code> therefore needs an embedding/application that instantiates the
 generated Wasm module and supplies the declared import.</p>
-<p>For example, a Rust Wasmtime host conceptually registers:</p>
+<h2 id="rust-embedding-with-wasmtime"><a class="header" href="#rust-embedding-with-wasmtime">Rust embedding with Wasmtime</a></h2>
+<p>The <code>que</code> crate has an optional <code>embed-wasmtime</code> feature for a Rust application
+that owns Calque execution:</p>
+<pre><code class="language-toml">[dependencies]
+que = { path = "../que-script", features = ["embed-wasmtime"] }
+</code></pre>
+<p>Rust selects which ordinary top-level functions to expose. Calque infers their
+types; <code>sig</code> is optional and remains useful only when the Calque author wants
+to lock a source-level contract. There is no <code>export</code> keyword.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::Engine;
+
+let mut engine = Engine::new()?;
+engine.register_i32("app", "discount", 1, |args| args[0] / 10);
+
+let source = r#"
+  (extern app discount app/discount! (Int -&gt; Int))
+
+  (let final-price
+    (lambda price
+      (- price (app/discount! price))))
+"#;
+
+let module = engine.compile_module(source, &amp;["final-price"], true)?;
+let mut instance = engine.instantiate(&amp;module)?;
+
+assert_eq!(instance.call_i32("final-price", &amp;[120])?, 108);
+<span class="boring">}</span></code></pre>
+<p><code>register_i32</code> is the low-level scalar host-import API. It supports <code>Int</code>,
+<code>Bool</code>, <code>Char</code>, <code>Dec</code>, and zero-payload enum values, all represented as Wasm
+<code>i32</code>.</p>
+<h3 id="rust-api-compatibility"><a class="header" href="#rust-api-compatibility">Rust API compatibility</a></h3>
+<p>The embedding API is public through <code>que::embed</code> and, with the
+<code>embed-wasmtime</code> feature, <code>que::embed_wasmtime</code>. Its public fallible methods
+return <code>EmbedResult&lt;T&gt;</code> and its errors are matchable as <code>EmbedError</code> rather
+than requiring hosts to parse error text:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::{EmbedError, EmbedResult};
+
+fn report(error: EmbedError) -&gt; EmbedResult&lt;()&gt; {
+    match error {
+        EmbedError::FuelExhausted { export } =&gt; {
+            eprintln!("{export} used its instruction budget");
+        }
+        EmbedError::Timeout { milliseconds } =&gt; {
+            eprintln!("script exceeded {milliseconds} ms");
+        }
+        EmbedError::Type { message } =&gt; eprintln!("bad host value: {message}"),
+        other =&gt; eprintln!("Calque failed: {other}"),
+    }
+    Ok(())
+}
+<span class="boring">}</span></code></pre>
+<p><code>EmbedError</code> is <code>#[non_exhaustive]</code>; downstream matches must retain a fallback
+arm so future releases can add more detail. The documented public embedding
+items and the <code>embed-wasmtime</code> feature name follow semantic versioning: patch
+releases within a <code>0.1.x</code> line do not introduce source-incompatible API
+changes; any breaking embedding change requires the next minor version.</p>
+<p>For calling Calque exports, prefer <code>Instance::call</code>. It checks the inferred
+Calque boundary type and safely marshals scalar values, strings, vectors, and
+tuples through Calque’s own exported runtime helpers:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::{Engine, Value};
+
+let engine = Engine::new()?;
+let module = engine.compile_module(
+    r#"
+      (sig greet ([Char] -&gt; [Char]))
+      (let greet (lambda name (join "" ["hello, " name])))
+
+      (let add-one
+        (lambda xs (map (lambda x (+ x 1)) xs)))
+    "#,
+    &amp;["greet", "add-one"],
+    true,
+)?;
+let mut instance = engine.instantiate(&amp;module)?;
+
+assert_eq!(
+    instance.call("greet", &amp;[Value::String("Ada".into())])?,
+    Value::String("hello, Ada".into()),
+);
+assert_eq!(
+    instance.call(
+        "add-one",
+        &amp;[Value::Vector(vec![Value::Int(1), Value::Int(4)])],
+    )?,
+    Value::Vector(vec![Value::Int(2), Value::Int(5)]),
+);
+<span class="boring">}</span></code></pre>
+<p><code>Value::String</code> represents Calque <code>[Char]</code>; <code>Value::Vector</code> represents any
+other Calque vector; <code>Value::Tuple</code> represents a fixed-size tuple. Managed
+inputs are borrowed by the Calque call and cleaned up by the host wrapper after
+the result has been decoded. The Rust application never needs to know or touch
+Calque’s linear-memory layout.</p>
+<p>For a text-only callback in the other direction, <code>register_string</code> remains a
+small convenience wrapper:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>engine.register_string("app", "greet", |name| {
+    Ok(format!("hello, {name}"))
+});
+<span class="boring">}</span></code></pre>
+<pre><code class="language-que">(extern app greet app/greet! ([Char] -&gt; [Char]))
+
+(let welcome
+  (lambda name
+    (app/greet! name)))
+</code></pre>
+<p>For any concrete boundary type, use <code>register_value</code>. The matching Calque
+<code>extern</code> is the schema: Rust receives decoded <code>Value</code> arguments and must return
+a <code>Value</code> matching its declared result type.</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::Value;
+
+engine.register_value("app", "shift", |args| {
+    let Value::Record { name, fields } = &amp;args[0] else {
+        unreachable!("the Calque extern signature has already checked Point")
+    };
+    assert_eq!(name, "Point");
+    Ok(Value::Enum {
+        name: "Reply".into(),
+        variant: "At".into(),
+        fields: vec![Value::Record {
+            name: "Point".into(),
+            fields: vec![Value::Int(10), fields[1].clone()],
+        }],
+    })
+});
+<span class="boring">}</span></code></pre>
+<pre><code class="language-que">(record Point x Int y Int)
+(enum Reply Empty (At point Point))
+(extern app shift app/shift! (Point [Int] {Int Int} Reply -&gt; Reply))
+</code></pre>
+<p><code>register_value</code> supports scalars, strings, vectors, tuples, records, and
+payload enums, including nesting among them. It validates names, variants,
+field counts, and element types while crossing the boundary. It intentionally
+rejects function/closure values and unresolved generic parameters; tables are
+also excluded until their identity and ownership semantics have an explicit
+host representation.</p>
+<p>All callbacks are synchronous: Rust owns async work, awaits it at the
+application boundary, then calls Calque with completed data.</p>
+<p>The typed value API marshals records as <code>Value::Record { name, fields }</code> and
+payload enums as <code>Value::Enum { name, variant, fields }</code>, including nested
+nominal values. It intentionally does not yet marshal tables or
+closures/functions. A zero-payload enum may use its compact runtime
+<code>Value::EnumTag(i32)</code> form. Tables require a deliberate schema/ownership design
+rather than an implicit map conversion.</p>
+<p>For example, a Calque <code>Point</code> and a payload-bearing <code>Reply</code> are ordinary typed
+boundary values:</p>
+<pre><code class="language-que">(record Point x Int y Int)
+(enum Reply Empty (At point Point))
+
+(let move
+  (lambda point
+    (Point (+ (Point/x point) 1) (+ (Point/y point) 2))))
+
+(let reply (lambda point (At point)))
+</code></pre>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>let point = Value::Record {
+    name: "Point".into(),
+    fields: vec![Value::Int(3), Value::Int(4)],
+};
+assert_eq!(
+    instance.call("move", &amp;[point.clone()])?,
+    Value::Record {
+        name: "Point".into(),
+        fields: vec![Value::Int(4), Value::Int(6)],
+    },
+);
+assert_eq!(
+    instance.call("reply", &amp;[point])?,
+    Value::Enum {
+        name: "Reply".into(),
+        variant: "At".into(),
+        fields: vec![Value::Record {
+            name: "Point".into(),
+            fields: vec![Value::Int(3), Value::Int(4)],
+        }],
+    },
+);
+<span class="boring">}</span></code></pre>
+<p>The compiler returns a module interface containing each selected function’s
+inferred Calque parameter and result types. It rejects a polymorphic function
+at this boundary because <code>T -&gt; T</code> has no single concrete Rust/Wasm ABI until a
+host chooses a specialization.</p>
+<h3 id="resource-limits-timeouts-and-cancellation"><a class="header" href="#resource-limits-timeouts-and-cancellation">Resource limits, timeouts, and cancellation</a></h3>
+<p><code>Engine::new()</code> is deliberately unrestricted for trusted, application-owned
+scripts. A host that accepts user-authored scripts should construct an engine
+with an explicit policy instead:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::{Engine, ExecutionLimits};
+
+let engine = Engine::with_limits(ExecutionLimits::sandboxed(
+    5_000_000,        // Wasm instructions per exported call
+    32 * 1024 * 1024, // bytes of Wasm linear memory per instance
+))?;
+<span class="boring">}</span></code></pre>
+<p><code>fuel</code> is deterministic: each <code>Instance::call</code> or <code>Instance::call_i32</code> starts
+with the configured budget again. Exhausting it traps only that call. The
+memory cap applies to each Wasm instance’s linear memory; it prevents the
+guest from growing its heap beyond the selected byte limit.</p>
+<p>For a wall-clock deadline, use the typed timeout variants. They return an
+error if the call has not completed in time:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use std::time::Duration;
+
+let result = instance.call_with_timeout(
+    "final-price",
+    &amp;[Value::Int(120)],
+    Duration::from_millis(50),
+)?;
+<span class="boring">}</span></code></pre>
+<p>For externally initiated cancellation, give the running call a token and
+clone that token into the controlling thread or task:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use que::embed_wasmtime::CancellationToken;
+
+let cancellation = CancellationToken::new();
+let signal = cancellation.clone();
+std::thread::spawn(move || {
+    // After a client disconnect, shutdown signal, or host-specific deadline:
+    signal.cancel();
+});
+
+let result = instance.call_cancellable(
+    "final-price",
+    &amp;[Value::Int(120)],
+    &amp;cancellation,
+)?;
+<span class="boring">}</span></code></pre>
+<p>Timeouts and cancellation interrupt executing Wasm, not Rust code already
+running inside a registered host callback. Such callbacks must use their own
+I/O and timeout controls. Wasmtime epochs are shared by an <code>Engine</code>, so hosts
+that run independently cancellable calls concurrently should use a separate
+<code>Engine</code> for each isolation domain.</p>
+<p>For example, a Rust Wasmtime host can also register imports directly at the
+raw Wasm level:</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
 </span>linker.func_wrap("env", "add_one", |x: i32| -&gt; i32 { x + 1 })?;
@@ -3694,28 +3945,7 @@ que explain grid-paths.que --opt
 <p>Closed enums remain typed values even though their runtime representation is a
 compact <code>i32</code> tag. That makes them suitable for exhaustive dispatch and fast
 table keys.</p>
-<pre><code class="language-que">; A closed enum can be used as a typed hash-table key and survives
-; serialize/deserialize when the destination type is declared.
-
-(enum Shape Rock Paper Scissors)
-
-(sig points [[{ Shape Int }]])
-(let points (Table/new))
-(Table/set! Rock 1 points)
-(Table/set! Scissors 2 points)
-
-(let text (serialize points))
-
-; `deserialize` needs a concrete expected type.
-(sig restored [[{ Shape Int }]])
-(let restored (deserialize text))
-
-(let score (Table/get-unsafe Rock restored))
-
-(match Rock
-  Rock score
-  Paper 0
-  Scissors 0)
+<pre><code class="language-que">{{#include ../../../examples/demo/04-enum-table-round-trip.que}}
 </code></pre>
 <p>The runnable source is
 <a href="https://github.com/AT-290690/que-script/blob/main/examples/demo/04-enum-table-round-trip.que"><code>examples/demo/04-enum-table-round-trip.que</code></a>.

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9b0d0dc9.js";
+            window.path_to_searchindex_js = "../searchindex-5913791f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -338,9 +338,12 @@ also produce <code>nil</code>. It is appropriate when the guarded operation is a
 <pre><code class="language-que">(when (+/safe? total amount)
   (alter! total (+ total amount)))
 </code></pre>
-<p>Debug execution additionally inserts runtime guards for configured checks;
-optimized execution assumes the program’s invariants. For this reason, first
-use <code>--debug</code>, address real warnings, then benchmark with <code>--opt</code>.</p>
+<p>Default execution (also available explicitly as <code>--checked</code>) optimizes the
+program while retaining runtime guards unless a static proof establishes that a
+particular bounds check is safe to remove. <code>--debug</code> uses that same checked
+mode and additionally prints static-analysis warnings. <code>--opt</code> assumes the
+program’s invariants and disables the optional runtime guards; use it for
+benchmarking only after checked execution is clean.</p>
 <h2 id="termination"><a class="header" href="#termination">Termination</a></h2>
 <p>Counter loops and many recursive calls have an inferred measure. For example,
 a counter initialized at zero, tested against a bound, and incremented toward
