@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5913791f.js";
+            window.path_to_searchindex_js = "searchindex-f5dba7cb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-214c4c87.js"></script>
@@ -1820,6 +1820,69 @@ generate. The signature supplies the expected result type.</p>
 (sig restored [[{ Shape Int }]])
 (let restored (deserialize saved))
 </code></pre>
+<h3 id="preconditions-with-requires"><a class="header" href="#preconditions-with-requires">Preconditions with <code>requires</code></a></h3>
+<p><code>sig</code> can also attach a pure precondition to a named function. The analyser
+assumes that predicate while checking the function body, and asks callers to
+establish it before a direct call:</p>
+<pre><code class="language-que">(sig first-safe
+  ([Int] -&gt; Int)
+  (requires (not (empty? xs))))
+
+(let first-safe
+  (lambda (xs)
+    (car xs))) ; proven safe by the contract
+
+(first-safe [7]) ; accepted
+; (first-safe []) ; strict warning: precondition definitely false
+</code></pre>
+<p>The names in the predicate are the lambda’s parameter names. A contract is a
+static proof aid, not a runtime assertion: it keeps ordinary Calque warnings
+useful while letting a function state the invariant it expects from callers.
+Use side-effect-free predicates such as comparisons, <code>empty?</code>, and <code>length</code>.
+Contracts reject mutation and host-I/O operations such as <code>push!</code>, <code>empty!</code>,
+<code>read!</code>, and <code>print!</code>; they describe a fact, rather than running a second
+piece of program logic. Their predicates are type-checked as <code>Bool</code> in the
+paired lambda’s parameter scope, so a misspelled parameter or <code>(requires 42)</code>
+is a regular checker error.</p>
+<p>An <code>ensures</code> clause describes the returned value with the special name
+<code>result</code>. Calque checks the function body can establish it, then carries the
+fact into a direct result binding:</p>
+<pre><code class="language-que">(sig singleton
+  (Int -&gt; [Int])
+  (ensures (not (empty? result))))
+
+(let singleton (lambda (x) [x]))
+(let xs (singleton 7))
+(car xs) ; proven safe
+</code></pre>
+<p>Only a postcondition the analyser has proved is propagated to callers. As with
+<code>requires</code>, this is currently static analysis—not a runtime assertion or a
+license to remove runtime safety checks.</p>
+<p>Postconditions work for scalar facts too. Here the exact result makes the
+later division statically safe:</p>
+<pre><code class="language-que">(sig one
+  (Int -&gt; Int)
+  (ensures (= result 1)))
+
+(let one (lambda (ignored) 1))
+(let divisor (one 0))
+(/ 12 divisor) ; divisor is proven nonzero
+</code></pre>
+<p>Range guarantees can be proved across branches, too:</p>
+<pre><code class="language-que">(sig clamp-zero
+  (Int -&gt; Int)
+  (ensures (&gt;= result 0)))
+
+(let clamp-zero
+  (lambda (x)
+    (if (&lt; x 0) 0 x)))
+</code></pre>
+<p><code>requires</code> and <code>ensures</code> work with <code>letrec</code> just as they do with <code>let</code>. The
+precondition is available while checking the recursive body; recursive calls
+are still checked normally, and contracts never remove a runtime safety check.</p>
+<p>Contracts also follow an immutable function alias, so <code>(let f singleton)</code>
+retains the same <code>requires</code> and verified <code>ensures</code> facts at a direct <code>(f ...)</code>
+call.</p>
 <p>The type above is the physical representation of a <code>Table</code> in the current
 library: a vector of buckets, each containing <code>{key value}</code> entries. Programs
 normally use <code>Table/new</code>, <code>Table/set!</code>, and <code>Table/get</code>; the representation only
@@ -3945,7 +4008,28 @@ que explain grid-paths.que --opt
 <p>Closed enums remain typed values even though their runtime representation is a
 compact <code>i32</code> tag. That makes them suitable for exhaustive dispatch and fast
 table keys.</p>
-<pre><code class="language-que">{{#include ../../../examples/demo/04-enum-table-round-trip.que}}
+<pre><code class="language-que">; A closed enum can be used as a typed hash-table key and survives
+; serialize/deserialize when the destination type is declared.
+
+(enum Shape Rock Paper Scissors)
+
+(sig points [[{ Shape Int }]])
+(let points (Table/new))
+(Table/set! Rock 1 points)
+(Table/set! Scissors 2 points)
+
+(let text (serialize points))
+
+; `deserialize` needs a concrete expected type.
+(sig restored [[{ Shape Int }]])
+(let restored (deserialize text))
+
+(let score (Table/get-unsafe Rock restored))
+
+(match Rock
+  Rock score
+  Paper 0
+  Scissors 0)
 </code></pre>
 <p>The runnable source is
 <a href="https://github.com/AT-290690/que-script/blob/main/examples/demo/04-enum-table-round-trip.que"><code>examples/demo/04-enum-table-round-trip.que</code></a>.
