@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7adf56f4.js";
+            window.path_to_searchindex_js = "searchindex-94bd7d3e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-214c4c87.js"></script>
@@ -1166,8 +1166,8 @@ names.</p>
 <h2 id="strings-and-characters"><a class="header" href="#strings-and-characters">Strings and characters</a></h2>
 <p>Strings are sequences of <code>Char</code> values, so their language type is <code>[Char]</code>:</p>
 <pre><code class="language-que">(let title "Calque")
-(get 0 title)      ; 'Q'
-(length title)     ; 3
+(get 0 title)      ; 'C'
+(length title)     ; 6
 (cons "Hello, " title)
 </code></pre>
 <p>Character literals use single quotes. Use <code>=#</code>, <code>&lt;#</code>, <code>+#</code>, and related
@@ -2403,6 +2403,7 @@ que program.que --strict-debug
 que program.que --opt
 que run-wasi program.que --runtime wasmtime --allow read print
 que compile program.que --opt --out program.wasm
+que compile-c program.que --out program
 que wat program.que
 </code></pre>
 <p><code>run-wasi</code> is the explicit spelling of normal execution; <code>que program.que</code>
@@ -2412,6 +2413,8 @@ or a path to one of those executables.</p>
 before execution if static analysis reports an unresolved warning. A leading
 <code>; use-strict-errors!</code> directive requests that policy from the source file;
 <code>; use-strict-warnings!</code> only enables advisory editor diagnostics.</p>
+<p><code>compile-c</code> is the experimental direct-C native backend. It writes the native
+executable to <code>--out</code> and retains its generated source as <code>&lt;output&gt;.c</code>.</p>
 <h2 id="inspect-and-explain"><a class="header" href="#inspect-and-explain">Inspect and explain</a></h2>
 <pre><code class="language-sh">que program.que --emit types
 que program.que --emit source
