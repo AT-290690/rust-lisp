@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f5dba7cb.js";
+            window.path_to_searchindex_js = "../searchindex-7adf56f4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -187,6 +187,17 @@ conservative warnings about runtime properties that types alone cannot prove.</p
 <p>Enable strict warnings in a source file:</p>
 <pre><code class="language-que">; use-strict-warnings!
 </code></pre>
+<p>This asks editors to show static-analysis findings, but does not prevent the
+program from running. For an opt-in verification gate, use:</p>
+<pre><code class="language-que">; use-strict-errors!
+</code></pre>
+<p>or run any program with checked runtime guards and blocking analysis findings:</p>
+<pre><code class="language-sh">que program.que --strict-debug
+</code></pre>
+<p>Both strict-error forms reject compilation before execution if the analyser
+has an unresolved warning. They do not turn every warning into a claim that
+the program is wrong: they simply make unresolved proof obligations a chosen
+build policy.</p>
 <p>For a compact message-to-fix table, see <a href="../reference/warnings.html">Warnings and proof
 recipes</a>.</p>
 <p>Or inspect a full report:</p>
@@ -404,7 +415,7 @@ call; the analyser follows control flow rather than just looking for a test.</p>
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/calque-highlight-1443d53c.js"></script>
+        <script src="../theme/calque-highlight-0d384166.js"></script>
 
 
 

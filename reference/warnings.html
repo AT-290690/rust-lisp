@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f5dba7cb.js";
+            window.path_to_searchindex_js = "../searchindex-7adf56f4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -190,7 +190,20 @@ needed:</p>
 que explain program.que --opt
 </code></pre>
 <p>Put <code>; use-strict-warnings!</code> at the top of a source file to surface these
-findings in editor diagnostics.</p>
+findings as editor warnings:</p>
+<pre><code class="language-que">; use-strict-warnings!
+</code></pre>
+<p>When a program must not compile or run with unresolved findings, use either
+the command-line strict debug mode:</p>
+<pre><code class="language-sh">que program.que --strict-debug
+</code></pre>
+<p>or make that policy part of the source file:</p>
+<pre><code class="language-que">; use-strict-errors!
+</code></pre>
+<p><code>--strict-debug</code> has the same checked runtime guards as <code>--debug</code>, but turns
+static-analysis findings into blocking errors. <code>use-strict-errors!</code> does the
+same for that file in the CLI and presents the same findings as errors in
+editor diagnostics. <code>use-strict-warnings!</code> remains advisory.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -296,7 +309,7 @@ output.</p>
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/calque-highlight-1443d53c.js"></script>
+        <script src="../theme/calque-highlight-0d384166.js"></script>
 
 
 

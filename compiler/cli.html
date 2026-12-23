@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-f5dba7cb.js";
+            window.path_to_searchindex_js = "../searchindex-7adf56f4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-214c4c87.js"></script>
@@ -186,6 +186,7 @@
 are below.</p>
 <h2 id="run-and-compile"><a class="header" href="#run-and-compile">Run and compile</a></h2>
 <pre><code class="language-sh">que program.que --debug
+que program.que --strict-debug
 que program.que --opt
 que run-wasi program.que --runtime wasmtime --allow read print
 que compile program.que --opt --out program.wasm
@@ -194,6 +195,10 @@ que wat program.que
 <p><code>run-wasi</code> is the explicit spelling of normal execution; <code>que program.que</code>
 uses it implicitly. <code>--runtime</code> accepts <code>wasmtime</code>, <code>wasmer</code>, <code>iwasm</code>/<code>wamr</code>,
 or a path to one of those executables.</p>
+<p><code>--strict-debug</code> keeps the same checked runtime guards as <code>--debug</code>, but stops
+before execution if static analysis reports an unresolved warning. A leading
+<code>; use-strict-errors!</code> directive requests that policy from the source file;
+<code>; use-strict-warnings!</code> only enables advisory editor diagnostics.</p>
 <h2 id="inspect-and-explain"><a class="header" href="#inspect-and-explain">Inspect and explain</a></h2>
 <pre><code class="language-sh">que program.que --emit types
 que program.que --emit source
@@ -273,7 +278,7 @@ debug, decimal-scale, and runtime selection settings.</p>
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/calque-highlight-1443d53c.js"></script>
+        <script src="../theme/calque-highlight-0d384166.js"></script>
 
 
 
