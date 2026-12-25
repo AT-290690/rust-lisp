@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-94bd7d3e.js";
+            window.path_to_searchindex_js = "../searchindex-8efe7560.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-214c4c87.js"></script>
+        <script src="../toc-e7d8c043.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -244,7 +244,10 @@ Termination:
 runtime profile</strong>. It can identify a remaining allocation or bounds check and
 point toward a useful rewrite, but timing, CPU effects, and allocator behavior
 still require a real benchmark.</p>
-<p><code>--json</code> contains the same information in stable fields such as
+<p><code>--json</code> contains the same information in versioned, stable fields. Every
+report begins with <code>schema_version</code>; consumers may rely on the documented
+meaning of fields for that version. Additive fields keep the version, while an
+incompatible change increments it. Version 1 contains fields such as
 <code>result_type</code>, <code>warnings</code>, <code>bounds_proofs</code>, <code>termination</code>, <code>effect</code>,
 <code>host_imports</code>, <code>metrics</code>, <code>compiled_functions</code>, and <code>optimization_targets</code>.
 That form is intended for editor integrations, CI, and custom reporting.</p>
@@ -320,6 +323,26 @@ is shown to move toward a base-case guard;</li>
 <li><strong>effects</strong> — mutation, host I/O, and calls whose effect cannot yet be
 resolved.</li>
 </ul>
+<p>For the boundary between the guarantees available now and planned work such as
+declared loop invariants, explicit termination measures,
+and an optional solver fallback, see the <a href="../compiler/checked-calque-roadmap.html">Checked Calque
+roadmap</a>.</p>
+<h2 id="entry-values-in-postconditions"><a class="header" href="#entry-values-in-postconditions">Entry values in postconditions</a></h2>
+<p>An <code>ensures</code> clause may refer to a named parameter’s call-entry value using
+<code>(old parameter)</code>. It is contract-only syntax: it does not produce a runtime
+copy or work as an ordinary expression.</p>
+<pre><code class="language-que">(sig ident
+  ([T] -&gt; [T])
+  (ensures (= (length result) (length (old xs)))))
+
+(let ident (lambda (xs) xs))
+</code></pre>
+<p>Calque currently verifies <code>old</code> only for a body it can establish as
+non-mutating. This makes the snapshot relation sound without pretending that a
+mutated vector still names its earlier state. <code>old</code> is rejected in <code>requires</code>,
+accepts exactly one named function parameter, and a mutating body receives an
+explicit unsupported-snapshot diagnostic. Full old-state snapshots for
+verified mutating contracts are the next extension.</p>
 <p>Recognised helper predicates can carry proof information too. A conventional
 definition such as <code>in-bounds?</code> can establish a later <code>get</code> when its true
 branch is taken, and <code>+/safe?</code> can establish the corresponding guarded
@@ -349,6 +372,25 @@ also produce <code>nil</code>. It is appropriate when the guarded operation is a
 <pre><code class="language-que">(when (+/safe? total amount)
   (alter! total (+ total amount)))
 </code></pre>
+<p>The analyser also keeps a small number of relational arithmetic facts when
+their shape is explicit. For example, an ordered, nonnegative interval proves
+that the overflow-safe midpoint remains inside that interval:</p>
+<pre><code class="language-que">(sig midpoint
+  (Int -&gt; Int -&gt; Int)
+  (requires (and (&gt;= lo 0) (&lt;= lo hi) (&lt; hi 2147483647)))
+  (ensures (and (&gt;= result lo) (&lt;= result hi))))
+
+(let midpoint
+  (lambda (lo hi)
+    (+ lo (/ (- hi lo) 2))))
+</code></pre>
+<p>This is a deliberately narrow rule for the standard midpoint form, not a
+general theorem prover for arbitrary nonlinear arithmetic.</p>
+<p>When that midpoint is extracted into a helper, give the helper the same
+verified interval postcondition. Callers can then reuse that fact for an
+interval-termination proof without the analyser expanding the helper body.
+The call still has to establish the helper’s precondition; an enclosing
+interval guard supplies facts such as <code>lo &lt;= hi</code> at that boundary.</p>
 <p>Default execution (also available explicitly as <code>--checked</code>) optimizes the
 program while retaining runtime guards unless a static proof establishes that a
 particular bounds check is safe to remove. <code>--debug</code> uses that same checked
@@ -361,6 +403,69 @@ a counter initialized at zero, tested against a bound, and incremented toward
 that bound can be reported as proven terminating. Recursive code may be
 reported as <code>unknown</code> when the analyser cannot identify a decreasing measure.
 That result is intentionally conservative, not a claim of non-termination.</p>
+<p>The current automatic inference covers:</p>
+<ul>
+<li>scalar loops whose counters move toward a fixed bound, including negated and
+compound Boolean guards when every continuing path makes progress;</li>
+<li>loops that structurally consume a vector, such as a nonempty loop with
+<code>pop!</code>;</li>
+<li>scalar recursion guarded by a base case, including symbolic steps with a
+proven sign;</li>
+<li>two-bound interval recursion, including ordinary binary-search shapes;</li>
+<li>structural recursion over vectors (<code>cdr</code>) and recursive enum payloads; and</li>
+<li>every recursive call and loop path: one unchanged or opposing path prevents
+a proof.</li>
+</ul>
+<p>When a recursive proof uses a function’s own <code>(requires ...)</code> clause, the
+termination report says that it is proven <em>assuming recursive preconditions
+hold</em>. Contract checking separately verifies every recursive call against that
+assumption. A reported precondition violation therefore prevents strict
+compilation even if the decreasing-measure argument itself is valid.</p>
+<p>For a symbolic loop step, its sign must also remain stable across the loop
+back edge. A mutation that can change the step, or a value used to calculate
+it, withdraws the monotonic-progress proof. Collection predicates are handled
+by their inferred definition rather than by a reserved spelling, so a
+predicate proven equivalent to emptiness can also establish a structural exit.</p>
+<p>The inference follows immutable local names for ordinary pure steps and
+structural descent, so these keep the same decreasing-measure proof as direct
+recursive calls:</p>
+<pre><code class="language-clojure">(letrec down
+  (lambda (n)
+    (if (&lt;= n 0)
+        0
+        (block
+          (let next (- n 1))
+          (down next)))))
+</code></pre>
+<p>The same applies to a recursive symbolic step when the function contract
+establishes its sign and every recursive call preserves that precondition:</p>
+<pre><code class="language-clojure">(sig down
+  (Int -&gt; Int -&gt; Int)
+  (requires (and (&gt;= n 0) (&gt; step 0))))
+
+(letrec down
+  (lambda (n step)
+    (if (&lt;= n 0)
+        0
+        (down (- n step) step))))
+</code></pre>
+<p>An invariant step may also appear in the base-case bound. In <code>(&lt;= n step)</code>,
+the measure is still <code>n</code>: it is enough that <code>n</code> decreases while the positive
+<code>step</code> remains stable. Calque does not require both names in that comparison
+to move.</p>
+<pre><code class="language-clojure">(letrec drain
+  (lambda (xs)
+    (if (empty? xs)
+        0
+        (block
+          (let rest (cdr xs))
+          (drain rest)))))
+</code></pre>
+<p>It deliberately does not expand arbitrary helper calls or effectful
+expressions to manufacture a termination claim.</p>
+<p>Calque does not currently require user-written loop invariants or termination
+annotations. When it cannot establish a decreasing measure, it reports an
+unknown result rather than claiming that the program cannot terminate.</p>
 <p>Avoid writing a “fake” base case that does not actually guard the recursive
 call; the analyser follows control flow rather than just looking for a test.</p>
 
@@ -372,7 +477,7 @@ call; the analyser follows control flow rather than just looking for a test.</p>
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../reference/warnings.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../compiler/checked-calque-roadmap.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -386,7 +491,7 @@ call; the analyser follows control flow rather than just looking for a test.</p>
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../reference/warnings.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../compiler/checked-calque-roadmap.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

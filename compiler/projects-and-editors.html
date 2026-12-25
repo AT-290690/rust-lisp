@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-94bd7d3e.js";
+            window.path_to_searchindex_js = "../searchindex-8efe7560.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-214c4c87.js"></script>
+        <script src="../toc-e7d8c043.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -272,6 +272,14 @@ and project-aware definitions. The repository includes:</p>
 <li>an Emacs 29.1+ mode with built-in Eglot support in <code>miscs/emacs</code></li>
 <li>a VS Code extension in <code>miscs/extension/que-lang</code></li>
 </ul>
+<p>For generated, experimental, or library-oriented source that should retain
+Calque highlighting without editor analysis, place this exact comment near the
+top of the file:</p>
+<pre><code class="language-que">; use-syntax-only!
+</code></pre>
+<p>It disables Calque language-server diagnostics, hover, completion, and
+signatures for that file. It is a comment, so it has no compiler or runtime
+meaning; it also takes precedence over any other <code>use-*</code> directive.</p>
 <p>The Neovim integration provides <code>:QueFormat</code> / <code>&lt;Space&gt;f</code> and <code>:QueLib</code> /
 <code>&lt;Space&gt;g</code>. In <code>que nvim</code>, scratch commands include optimized run, debug run,
 WAT, inferred types, <code>explain</code>, expanded source, and library browsing.</p>

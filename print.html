@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94bd7d3e.js";
+            window.path_to_searchindex_js = "searchindex-8efe7560.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-214c4c87.js"></script>
+        <script src="toc-e7d8c043.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -1983,7 +1983,10 @@ Termination:
 runtime profile</strong>. It can identify a remaining allocation or bounds check and
 point toward a useful rewrite, but timing, CPU effects, and allocator behavior
 still require a real benchmark.</p>
-<p><code>--json</code> contains the same information in stable fields such as
+<p><code>--json</code> contains the same information in versioned, stable fields. Every
+report begins with <code>schema_version</code>; consumers may rely on the documented
+meaning of fields for that version. Additive fields keep the version, while an
+incompatible change increments it. Version 1 contains fields such as
 <code>result_type</code>, <code>warnings</code>, <code>bounds_proofs</code>, <code>termination</code>, <code>effect</code>,
 <code>host_imports</code>, <code>metrics</code>, <code>compiled_functions</code>, and <code>optimization_targets</code>.
 That form is intended for editor integrations, CI, and custom reporting.</p>
@@ -2059,6 +2062,26 @@ is shown to move toward a base-case guard;</li>
 <li><strong>effects</strong> — mutation, host I/O, and calls whose effect cannot yet be
 resolved.</li>
 </ul>
+<p>For the boundary between the guarantees available now and planned work such as
+declared loop invariants, explicit termination measures,
+and an optional solver fallback, see the <a href="#checked-calque-roadmap">Checked Calque
+roadmap</a>.</p>
+<h2 id="entry-values-in-postconditions"><a class="header" href="#entry-values-in-postconditions">Entry values in postconditions</a></h2>
+<p>An <code>ensures</code> clause may refer to a named parameter’s call-entry value using
+<code>(old parameter)</code>. It is contract-only syntax: it does not produce a runtime
+copy or work as an ordinary expression.</p>
+<pre><code class="language-que">(sig ident
+  ([T] -&gt; [T])
+  (ensures (= (length result) (length (old xs)))))
+
+(let ident (lambda (xs) xs))
+</code></pre>
+<p>Calque currently verifies <code>old</code> only for a body it can establish as
+non-mutating. This makes the snapshot relation sound without pretending that a
+mutated vector still names its earlier state. <code>old</code> is rejected in <code>requires</code>,
+accepts exactly one named function parameter, and a mutating body receives an
+explicit unsupported-snapshot diagnostic. Full old-state snapshots for
+verified mutating contracts are the next extension.</p>
 <p>Recognised helper predicates can carry proof information too. A conventional
 definition such as <code>in-bounds?</code> can establish a later <code>get</code> when its true
 branch is taken, and <code>+/safe?</code> can establish the corresponding guarded
@@ -2088,6 +2111,25 @@ also produce <code>nil</code>. It is appropriate when the guarded operation is a
 <pre><code class="language-que">(when (+/safe? total amount)
   (alter! total (+ total amount)))
 </code></pre>
+<p>The analyser also keeps a small number of relational arithmetic facts when
+their shape is explicit. For example, an ordered, nonnegative interval proves
+that the overflow-safe midpoint remains inside that interval:</p>
+<pre><code class="language-que">(sig midpoint
+  (Int -&gt; Int -&gt; Int)
+  (requires (and (&gt;= lo 0) (&lt;= lo hi) (&lt; hi 2147483647)))
+  (ensures (and (&gt;= result lo) (&lt;= result hi))))
+
+(let midpoint
+  (lambda (lo hi)
+    (+ lo (/ (- hi lo) 2))))
+</code></pre>
+<p>This is a deliberately narrow rule for the standard midpoint form, not a
+general theorem prover for arbitrary nonlinear arithmetic.</p>
+<p>When that midpoint is extracted into a helper, give the helper the same
+verified interval postcondition. Callers can then reuse that fact for an
+interval-termination proof without the analyser expanding the helper body.
+The call still has to establish the helper’s precondition; an enclosing
+interval guard supplies facts such as <code>lo &lt;= hi</code> at that boundary.</p>
 <p>Default execution (also available explicitly as <code>--checked</code>) optimizes the
 program while retaining runtime guards unless a static proof establishes that a
 particular bounds check is safe to remove. <code>--debug</code> uses that same checked
@@ -2100,8 +2142,167 @@ a counter initialized at zero, tested against a bound, and incremented toward
 that bound can be reported as proven terminating. Recursive code may be
 reported as <code>unknown</code> when the analyser cannot identify a decreasing measure.
 That result is intentionally conservative, not a claim of non-termination.</p>
+<p>The current automatic inference covers:</p>
+<ul>
+<li>scalar loops whose counters move toward a fixed bound, including negated and
+compound Boolean guards when every continuing path makes progress;</li>
+<li>loops that structurally consume a vector, such as a nonempty loop with
+<code>pop!</code>;</li>
+<li>scalar recursion guarded by a base case, including symbolic steps with a
+proven sign;</li>
+<li>two-bound interval recursion, including ordinary binary-search shapes;</li>
+<li>structural recursion over vectors (<code>cdr</code>) and recursive enum payloads; and</li>
+<li>every recursive call and loop path: one unchanged or opposing path prevents
+a proof.</li>
+</ul>
+<p>When a recursive proof uses a function’s own <code>(requires ...)</code> clause, the
+termination report says that it is proven <em>assuming recursive preconditions
+hold</em>. Contract checking separately verifies every recursive call against that
+assumption. A reported precondition violation therefore prevents strict
+compilation even if the decreasing-measure argument itself is valid.</p>
+<p>For a symbolic loop step, its sign must also remain stable across the loop
+back edge. A mutation that can change the step, or a value used to calculate
+it, withdraws the monotonic-progress proof. Collection predicates are handled
+by their inferred definition rather than by a reserved spelling, so a
+predicate proven equivalent to emptiness can also establish a structural exit.</p>
+<p>The inference follows immutable local names for ordinary pure steps and
+structural descent, so these keep the same decreasing-measure proof as direct
+recursive calls:</p>
+<pre><code class="language-clojure">(letrec down
+  (lambda (n)
+    (if (&lt;= n 0)
+        0
+        (block
+          (let next (- n 1))
+          (down next)))))
+</code></pre>
+<p>The same applies to a recursive symbolic step when the function contract
+establishes its sign and every recursive call preserves that precondition:</p>
+<pre><code class="language-clojure">(sig down
+  (Int -&gt; Int -&gt; Int)
+  (requires (and (&gt;= n 0) (&gt; step 0))))
+
+(letrec down
+  (lambda (n step)
+    (if (&lt;= n 0)
+        0
+        (down (- n step) step))))
+</code></pre>
+<p>An invariant step may also appear in the base-case bound. In <code>(&lt;= n step)</code>,
+the measure is still <code>n</code>: it is enough that <code>n</code> decreases while the positive
+<code>step</code> remains stable. Calque does not require both names in that comparison
+to move.</p>
+<pre><code class="language-clojure">(letrec drain
+  (lambda (xs)
+    (if (empty? xs)
+        0
+        (block
+          (let rest (cdr xs))
+          (drain rest)))))
+</code></pre>
+<p>It deliberately does not expand arbitrary helper calls or effectful
+expressions to manufacture a termination claim.</p>
+<p>Calque does not currently require user-written loop invariants or termination
+annotations. When it cannot establish a decreasing measure, it reports an
+unknown result rather than claiming that the program cannot terminate.</p>
 <p>Avoid writing a “fake” base case that does not actually guard the recursive
 call; the analyser follows control flow rather than just looking for a test.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="checked-calque-roadmap"><a class="header" href="#checked-calque-roadmap">Checked Calque roadmap</a></h1>
+<p>Calque is designed to make ordinary scripting safer without requiring every
+programmer to write formal proofs. Its analyser proves what it can, explains
+what it cannot, and keeps checked runtime guards where a proof is unavailable.</p>
+<p>This page distinguishes the guarantees available today from the next planned
+steps. It is a roadmap, not a claim that Calque is a verified compiler.</p>
+<h2 id="what-checked-calque-means-today"><a class="header" href="#what-checked-calque-means-today">What checked Calque means today</a></h2>
+<p>In checked execution (<code>--checked</code>, the default) Calque generates WebAssembly
+with runtime guards for operations such as vector access and checked integer
+arithmetic. A guard may be removed only when the static analyser has proven
+that particular source occurrence safe. <code>--debug</code> adds the analyser’s
+diagnostics; <code>--strict-debug</code> and <code>; use-strict-errors!</code> make unresolved static
+findings stop compilation before execution.</p>
+<p>The analyser already has:</p>
+<ul>
+<li>flow-sensitive bounds, non-emptiness, and fixed-width arithmetic facts;</li>
+<li>path joins, immutable aliases, and mutation invalidation;</li>
+<li>user-defined <code>requires</code> and independently verified <code>ensures</code> contracts;</li>
+<li>contract propagation through direct calls, aliases, partial application, and
+selected higher-order forwarding;</li>
+<li>inferred termination evidence for common counter loops and structurally
+decreasing recursion;</li>
+<li><code>que explain --json</code>, which reports warnings, bounds proofs, termination,
+effects, permissions, and static generated-code metrics.</li>
+</ul>
+<p>An absence of a warning is not a general theorem about all possible program
+behaviour. It means the relevant operation was either statically established
+or remains guarded by checked execution. <code>--opt</code> deliberately assumes the
+program’s unchecked invariants and is therefore not the verification mode.</p>
+<h2 id="delivery-order"><a class="header" href="#delivery-order">Delivery order</a></h2>
+<h3 id="1-define-the-checked-guarantee-and-report-format"><a class="header" href="#1-define-the-checked-guarantee-and-report-format">1. Define the checked guarantee and report format</a></h3>
+<p>Keep the guarantee narrow and testable: describe the source operations that
+remain checked, the facts that may remove a guard, and the invalidations that
+withdraw a fact. <code>que explain --json</code> now begins with <code>schema_version: 1</code>;
+that version identifies the machine-readable checked report used by editors
+and CI.</p>
+<p>This is documentation and compatibility work first. It gives later proof
+features one vocabulary rather than creating a separate proof language per
+feature.</p>
+<h3 id="2-extend-contracts-with-old-state-values"><a class="header" href="#2-extend-contracts-with-old-state-values">2. Extend contracts with old-state values</a></h3>
+<p><code>requires</code> describes a caller obligation and <code>ensures</code> describes a verified
+result property. Calque now accepts <code>(old parameter)</code> in a non-mutating
+postcondition, meaning that parameter’s call-entry value. This is a small,
+sound first slice; it lets pure wrappers state relationships such as length
+preservation.</p>
+<p>The next extension is allowing verified mutating functions to relate <code>result</code>
+to a real old-state snapshot—for example, a result length equal to the old
+length plus one. That snapshot must be pure, have unambiguous value identity,
+and respect Calque’s aliasing and mutation model.</p>
+<h3 id="3-add-optional-loop-invariants"><a class="header" href="#3-add-optional-loop-invariants">3. Add optional loop invariants</a></h3>
+<p>Calque already infers simple loop facts through a fixed point. A declared
+invariant is for the cases it cannot infer. The verifier must prove all three
+steps:</p>
+<ol>
+<li>it holds before the loop;</li>
+<li>one iteration preserves it; and</li>
+<li>the invariant plus the guard proves the use after it.</li>
+</ol>
+<p>An invariant is never a trusted assertion. An unproven one remains a
+diagnostic, and checked execution keeps its ordinary runtime guards.</p>
+<h3 id="4-add-explicit-termination-measures"><a class="header" href="#4-add-explicit-termination-measures">4. Add explicit termination measures</a></h3>
+<p>The current analyser can infer many decreasing counters and structural
+recursions. A future <code>decreases</code> annotation will let a function or loop name a
+measure when that inference is insufficient. Calque must prove that the
+measure is bounded below and decreases on every recursive or looping path.</p>
+<p>Termination proofs complement, rather than replace, runtime resource limits.
+The Rust Wasmtime embedding already supports fuel, timeout/cancellation, and
+linear-memory caps; hosts remain responsible for choosing limits appropriate
+to untrusted work.</p>
+<h3 id="5-add-an-optional-solver-fallback"><a class="header" href="#5-add-an-optional-solver-fallback">5. Add an optional solver fallback</a></h3>
+<p>The fast abstract interpreter stays the default. An optional solver may be
+asked only about pure, bounded proof obligations that remain unresolved:
+integer arithmetic, Boolean combinations, vector lengths, and declared
+invariants. It must be able to answer <strong>proven</strong>, <strong>disproven</strong>, or
+<strong>unknown</strong>. An unknown solver result must never become a proof.</p>
+<p>This comes after the language-level semantics above. A solver cannot repair an
+ambiguous meaning of mutation, overflow, or aliasing.</p>
+<h3 id="6-evolve-reports-into-independently-checked-evidence"><a class="header" href="#6-evolve-reports-into-independently-checked-evidence">6. Evolve reports into independently checked evidence</a></h3>
+<p>The immediate output is the stable JSON explanation report, not a claim of
+formal compiler verification. Once its obligation and fact model are stable,
+Calque can emit a compact proof trace for selected facts and build a small,
+independent checker for that trace.</p>
+<p>Whole-compiler proof certificates and a verified backend are longer-term
+research projects. They are not prerequisites for making checked scripting
+useful today.</p>
+<h2 id="deliberate-non-goals"><a class="header" href="#deliberate-non-goals">Deliberate non-goals</a></h2>
+<p>Calque does not need full dependent types or a general-purpose proof assistant
+to make this useful. Records, enums, opaque construction boundaries in a
+future module system, contracts, refinements, invariants, and termination
+measures cover the intended niche: portable, embeddable, AI-generated and
+human-readable programs.</p>
+<p>Full dependent/indexed types would be justified only if Calque needs generic
+families such as <code>Vector T n</code> or <code>Matrix T rows columns</code>, where dimensions
+participate in type checking. Fixed shapes such as <code>Vec3</code> and <code>Matrix3x3</code> can
+already be modeled with named domain types and checked constructors.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="warnings-and-proof-recipes"><a class="header" href="#warnings-and-proof-recipes">Warnings and proof recipes</a></h1>
 <p>Warnings are conservative: they mean Calque could not prove a required fact
@@ -2646,6 +2847,14 @@ and project-aware definitions. The repository includes:</p>
 <li>an Emacs 29.1+ mode with built-in Eglot support in <code>miscs/emacs</code></li>
 <li>a VS Code extension in <code>miscs/extension/que-lang</code></li>
 </ul>
+<p>For generated, experimental, or library-oriented source that should retain
+Calque highlighting without editor analysis, place this exact comment near the
+top of the file:</p>
+<pre><code class="language-que">; use-syntax-only!
+</code></pre>
+<p>It disables Calque language-server diagnostics, hover, completion, and
+signatures for that file. It is a comment, so it has no compiler or runtime
+meaning; it also takes precedence over any other <code>use-*</code> directive.</p>
 <p>The Neovim integration provides <code>:QueFormat</code> / <code>&lt;Space&gt;f</code> and <code>:QueLib</code> /
 <code>&lt;Space&gt;g</code>. In <code>que nvim</code>, scratch commands include optimized run, debug run,
 WAT, inferred types, <code>explain</code>, expanded source, and library browsing.</p>
@@ -3600,7 +3809,22 @@ than duplicated as library implementations.</p>
 <code>apply</code>, <code>loop</code>, <code>loop/for</code>, <code>loop/in</code>, <code>loop/in/i</code>, <code>times</code>, mutation sugar
 such as <code>++</code> and <code>+=</code>, and compile-time helpers such as <code>test</code>.</p>
 <h2 id="functional-and-vector-helpers"><a class="header" href="#functional-and-vector-helpers">Functional and vector helpers</a></h2>
-<p>The unnamespaced functional collection surface is in <code>lisp/fp.lisp</code>:</p>
+<p>The unnamespaced functional collection surface is in <code>lisp/fp.que</code>:</p>
+<p>Public standard-library contracts live separately in <code>lisp/contracts.que</code>.
+They are bundled with the library, then typechecked and proved when Calque
+analyses a program that uses them; baking itself only packages the definitions.</p>
+<p>The current shape contracts are ordinary verified signatures: <code>copy</code>,
+<code>reverse</code>, <code>map</code>, and <code>map/i</code> preserve vector length; <code>filter</code>, <code>filter/i</code>,
+and <code>exclude</code> never increase it. <code>drop/last</code> returns exactly
+<code>length(xs) - end</code> for an in-range nonnegative count, otherwise an empty
+vector; <code>drop/first</code> has the same guarantee for a
+valid starting index and returns exactly <code>length(xs) - start</code> elements. Given
+a valid count, <code>take/first</code> and <code>take/last</code> return exactly that many elements;
+<code>slice</code> returns exactly <code>end - start</code> elements for valid bounds. <code>range</code>,
+<code>range/inclusive</code>, and <code>range/dec</code>
+are nonempty when <code>start &lt;= end</code>; <code>range/exclusive</code> is nonempty when
+<code>start &lt; end</code>. These facts can discharge compatible user contracts without
+special treatment for standard-library names.</p>
 <ul>
 <li>Construction and shape: <code>range</code>, <code>range/inclusive</code>, <code>range/exclusive</code>,
 <code>range/dec</code>, <code>fill</code>, <code>replicate</code>, <code>copy</code>, <code>reverse</code>, <code>flat</code>, <code>flat-map</code>,
