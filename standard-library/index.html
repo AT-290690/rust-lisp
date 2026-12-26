@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8efe7560.js";
+            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -247,11 +247,12 @@ and <code>exclude</code> never increase it. <code>drop/last</code> returns exact
 vector; <code>drop/first</code> has the same guarantee for a
 valid starting index and returns exactly <code>length(xs) - start</code> elements. Given
 a valid count, <code>take/first</code> and <code>take/last</code> return exactly that many elements;
-<code>slice</code> returns exactly <code>end - start</code> elements for valid bounds. <code>range</code>,
-<code>range/inclusive</code>, and <code>range/dec</code>
-are nonempty when <code>start &lt;= end</code>; <code>range/exclusive</code> is nonempty when
-<code>start &lt; end</code>. These facts can discharge compatible user contracts without
-special treatment for standard-library names.</p>
+<code>slice</code> returns exactly <code>end - start</code> elements for valid bounds. <code>range</code>
+and <code>range/inclusive</code> return exactly <code>end - start + 1</code> elements when
+<code>start &lt;= end</code> and an empty vector otherwise. <code>range/dec</code> is nonempty when
+<code>start &lt;= end</code>; <code>range/exclusive</code> is nonempty when <code>start &lt; end</code>. These facts
+can discharge compatible user contracts without special treatment for
+standard-library names.</p>
 <ul>
 <li>Construction and shape: <code>range</code>, <code>range/inclusive</code>, <code>range/exclusive</code>,
 <code>range/dec</code>, <code>fill</code>, <code>replicate</code>, <code>copy</code>, <code>reverse</code>, <code>flat</code>, <code>flat-map</code>,

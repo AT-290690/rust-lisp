@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8efe7560.js";
+            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -266,6 +266,35 @@ are still checked normally, and contracts never remove a runtime safety check.</
 <p>Contracts also follow an immutable function alias, so <code>(let f singleton)</code>
 retains the same <code>requires</code> and verified <code>ensures</code> facts at a direct <code>(f ...)</code>
 call.</p>
+<p>The verifier can also prove affine output lengths from an ordinary counted,
+unconditional append loop. This is a loop-shape proof, not a special rule for
+<code>range</code>, so the same contract works for user-defined sequence builders:</p>
+<pre><code class="language-que">(sig inclusive-like
+  (Int -&gt; Int -&gt; [Int])
+  (ensures
+    (if (&gt; start end)
+        (= (length result) 0)
+        (= (length result) (+ (- end start) 1)))))
+
+(let inclusive-like
+  (lambda (start end)
+    (if (&gt; start end)
+        []
+        (do
+          (let out [start])
+          (mut i start)
+          (while (&lt; i end)
+            (do
+              (++ i)
+              (set! (length out) i out)))
+          out))))
+
+(let xs (inclusive-like 1 10))
+(get 5 xs) ; proven safe
+</code></pre>
+<p>The proof requires one unconditional append and an exact unit counter update
+per iteration. A conditional append, or a step other than one, deliberately
+does not receive this exact-length guarantee.</p>
 <p>The type above is the physical representation of a <code>Table</code> in the current
 library: a vector of buckets, each containing <code>{key value}</code> entries. Programs
 normally use <code>Table/new</code>, <code>Table/set!</code>, and <code>Table/get</code>; the representation only
