@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
+            window.path_to_searchindex_js = "../searchindex-0a326ac1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -254,9 +254,29 @@ you need a deterministic displayed vector, convert with <code>Set-&gt;Vector</co
 the result.</p>
 <h2 id="heap-and-deque"><a class="header" href="#heap-and-deque">Heap and deque</a></h2>
 <p><code>Heap/*</code> implements a mutable binary heap using a caller-supplied comparison
-predicate. <code>Que/*</code> provides a deque-like structure backed by vectors, with
-operations such as <code>Que/push!</code>, <code>Que/prepend!</code>, <code>Que/first</code>, <code>Que/last</code>, and
-<code>Que/deque!</code>.</p>
+predicate.</p>
+<p><code>(Que/new)</code> creates a fresh empty deque. The compiler infers the element
+type from use. When migrating, drop the default argument from both
+<code>Que/new</code> and <code>Vector-&gt;Que</code>. For example, <code>(Vector-&gt;Que [1 2 3])</code> starts
+with three elements. <code>(Que-&gt;Vector q)</code> returns a fresh vector in logical
+order, including <code>[]</code> for an empty deque.</p>
+<ul>
+<li><code>Que/append!</code>, <code>Que/push!</code> and <code>Que/enque!</code> add at the back.
+<code>Que/prepend!</code> adds at the front.</li>
+<li><code>Que/deque!</code> and <code>Que/tail!</code> remove the front. <code>Que/pop!</code> removes the back.
+Removing from an empty deque does nothing. <code>Que/empty!</code> clears both sides.</li>
+<li><code>Que/first</code> and <code>Que/peek</code> read the front. <code>Que/last</code> reads the back.
+These require a nonempty deque. Check <code>Que/empty?</code> before reading.</li>
+<li>For length <em>n</em>, <code>Que/get</code> accepts indices from 0 through <em>n</em> − 1.
+<code>Que/at</code> also accepts −<em>n</em> through −1, with −1 denoting the last element.
+Invalid reads, including empty reads, trap with bounds checks enabled.</li>
+</ul>
+<p>The logical sequence is the reversed left vector followed by the right
+vector. <code>(Que/reverse! q)</code> exchanges the two references in O(1) time and
+returns unit. Length and indexed reads also take O(1) time. End operations
+take amortized O(1) time with dynamic vectors. A removal from an exhausted
+side lazily redistributes roughly half the elements to each side. An
+explicit <code>Que/balance!</code> can cost O(n), as can either conversion.</p>
 <p>These structures favor explicit mutation and predictable representation over
 hidden GC behavior. Use the public namespace functions rather than relying on
 their internal vector layout.</p>

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
+            window.path_to_searchindex_js = "../searchindex-0a326ac1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -528,9 +528,17 @@ new tables. <code>Table/count</code> and <code>Table/frequency</code> build coun
 (Heap/peek! heap)                         ; 1
 (Heap/pop! before? heap)
 </code></pre>
-<p><code>Que/new</code> creates a deque with a default value. Use <code>Que/append!</code>/<code>Que/push!</code>
-and <code>Que/prepend!</code> to add at either end; <code>Que/pop!</code> and <code>Que/tail!</code> remove;
-<code>Que/first</code>, <code>Que/last</code>, <code>Que/peek</code>, <code>Que/get</code>, and <code>Que/at</code> read it.</p>
+<p>Create an empty deque with <code>(Que/new)</code> or pass a single vector to
+<code>Vector-&gt;Que</code>. Guard reads when the deque might be empty.</p>
+<pre><code class="language-que">(let q (Que/new))
+(Que/append! 2 q)
+(Que/prepend! 1 q)
+(Que/append! 3 q)
+(Que/reverse! q)
+(Que/at -1 q)                             ; 1
+(Que/deque! q)
+(Que-&gt;Vector q)                           ; [2 1]
+</code></pre>
 <pre><code class="language-que">(let matrix (Matrix/new (lambda (y x) (+ (* y 10) x)) 3 2))
 ; [[0 1] [10 11] [20 21]]
 (Matrix/in-bounds? 1 2 matrix)            ; true

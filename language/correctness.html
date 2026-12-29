@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
+            window.path_to_searchindex_js = "../searchindex-0a326ac1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -280,6 +280,22 @@ negative <em>or</em> positive rather than merely “some <code>Int</code>”—a
 affine relations such as <code>a + b &lt;= 2147483647</code>. Arithmetic ranges are
 calculated in a wider analysis domain, then checked against the signed <code>i32</code>
 range used by <code>Int</code>.</p>
+<h3 id="element-predicates-in-pipelines"><a class="header" href="#element-predicates-in-pipelines">Element predicates in pipelines</a></h3>
+<p>A selection establishes a fact about each value it keeps. The analyser uses
+that fact when checking a later callback, even if you bind the intermediate
+vector to a name.</p>
+<pre><code class="language-que">(let safe-squares
+  (lambda (xs)
+    (|&gt; xs
+        (select (lambda (x) (*/safe? x x)))
+        (map square))))
+
+(safe-squares [1 50000 -3]) ; [1 9]
+</code></pre>
+<p>The selection discards <code>50000</code> because its square exceeds the <code>Int</code> range.
+It does not guarantee that any values remain. Replacing or appending an
+element, including through an alias, invalidates the selection predicate.
+A callback that replaces values must establish its own guarantees.</p>
 <h3 id="control-flow-and-loops"><a class="header" href="#control-flow-and-loops">Control flow and loops</a></h3>
 <p>The analyser refines facts independently along each branch. Where paths meet,
 it retains only facts that remain valid on every incoming path. Informally:</p>
@@ -327,6 +343,34 @@ resolved.</li>
 declared loop invariants, explicit termination measures,
 and an optional solver fallback, see the <a href="../compiler/checked-calque-roadmap.html">Checked Calque
 roadmap</a>.</p>
+<h2 id="positional-arguments-in-contracts"><a class="header" href="#positional-arguments-in-contracts">Positional arguments in contracts</a></h2>
+<p>In <code>requires</code> and <code>ensures</code>, <code>arg-0</code> refers to the first argument, <code>arg-1</code>
+to the second, and so on. Each position refers to a whole argument before
+destructuring. For example, this function takes one pair. Its precondition
+bounds both fields so the addition fits in an <code>Int</code>.</p>
+<pre><code class="language-que">(sig add ({Int Int} -&gt; Int)
+  (requires (and (&gt;= (fst arg-0) 0) (&lt;= (fst arg-0) 10)
+                 (&gt;= (snd arg-0) 0) (&lt;= (snd arg-0) 10)))
+  (ensures (= result (+ (fst arg-0) (snd arg-0)))))
+(let add (lambda ({a b}) (+ a b)))
+</code></pre>
+<p>A contract can mix named and positional references. For example, in
+<code>(lambda (x _ y) ...)</code>, <code>x</code> and <code>arg-0</code> refer to the same value, <code>arg-1</code>
+refers to the ignored argument, and <code>arg-2</code> refers to <code>y</code>. Nested patterns
+still occupy one position. The aliases exist only in contracts. An
+out-of-range position or a name that denotes two different parameters is
+an error.</p>
+<p>The equality in the example describes the result. Strict checking also
+requires evidence that the arithmetic is safe, supplied here by the bounds.</p>
+<h2 id="local-function-contracts"><a class="header" href="#local-function-contracts">Local function contracts</a></h2>
+<p>A signature belongs to its binding in the same scope. A local function may
+refer to an immutable value captured from its enclosing function. Once its
+body verifies, its postcondition can establish facts about a call returned
+from the enclosing function, including calls in conditional branches.</p>
+<p>A recursive call can use its own postcondition as an induction hypothesis
+only when termination analysis proves a decreasing measure. Every recursive
+call must also satisfy the precondition. A local definition that shadows an
+outer function must establish its own guarantees.</p>
 <h2 id="entry-values-in-postconditions"><a class="header" href="#entry-values-in-postconditions">Entry values in postconditions</a></h2>
 <p>An <code>ensures</code> clause may refer to a named parameter’s call-entry value using
 <code>(old parameter)</code>. It is contract-only syntax: it does not produce a runtime

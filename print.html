@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4227a23c.js";
+            window.path_to_searchindex_js = "searchindex-0a326ac1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e7d8c043.js"></script>
@@ -1880,6 +1880,28 @@ later division statically safe:</p>
 <p><code>requires</code> and <code>ensures</code> work with <code>letrec</code> just as they do with <code>let</code>. The
 precondition is available while checking the recursive body; recursive calls
 are still checked normally, and contracts never remove a runtime safety check.</p>
+<p>When termination has independently been established, Calque can use a
+recursive function’s verified postcondition as an induction hypothesis for
+its strictly smaller recursive calls. This is ordinary contract composition,
+not a rule for a particular library function. For example, the verifier proves
+that this recursive copy preserves length:</p>
+<pre><code class="language-que">(sig mycopy
+  ([T] -&gt; [T])
+  (ensures (= (length result) (length xs))))
+
+(letrec mycopy
+  (lambda (xs)
+    (if (empty? xs)
+        []
+        (block
+          (let tail (mycopy (cdr xs)))
+          (cons [(car xs)] tail)))))
+</code></pre>
+<p>The same contract syntax can express relations across multiple arguments—for
+example, a reverse with an accumulator may state that its output length is the
+sum of the input and accumulator lengths. Proving those accumulator-changing
+inductive steps is a planned extension; until then, Calque conservatively
+reports the postcondition as unproven rather than assuming it.</p>
 <p>Contracts also follow an immutable function alias, so <code>(let f singleton)</code>
 retains the same <code>requires</code> and verified <code>ensures</code> facts at a direct <code>(f ...)</code>
 call.</p>
@@ -2048,6 +2070,22 @@ negative <em>or</em> positive rather than merely “some <code>Int</code>”—a
 affine relations such as <code>a + b &lt;= 2147483647</code>. Arithmetic ranges are
 calculated in a wider analysis domain, then checked against the signed <code>i32</code>
 range used by <code>Int</code>.</p>
+<h3 id="element-predicates-in-pipelines"><a class="header" href="#element-predicates-in-pipelines">Element predicates in pipelines</a></h3>
+<p>A selection establishes a fact about each value it keeps. The analyser uses
+that fact when checking a later callback, even if you bind the intermediate
+vector to a name.</p>
+<pre><code class="language-que">(let safe-squares
+  (lambda (xs)
+    (|&gt; xs
+        (select (lambda (x) (*/safe? x x)))
+        (map square))))
+
+(safe-squares [1 50000 -3]) ; [1 9]
+</code></pre>
+<p>The selection discards <code>50000</code> because its square exceeds the <code>Int</code> range.
+It does not guarantee that any values remain. Replacing or appending an
+element, including through an alias, invalidates the selection predicate.
+A callback that replaces values must establish its own guarantees.</p>
 <h3 id="control-flow-and-loops"><a class="header" href="#control-flow-and-loops">Control flow and loops</a></h3>
 <p>The analyser refines facts independently along each branch. Where paths meet,
 it retains only facts that remain valid on every incoming path. Informally:</p>
@@ -2095,6 +2133,34 @@ resolved.</li>
 declared loop invariants, explicit termination measures,
 and an optional solver fallback, see the <a href="#checked-calque-roadmap">Checked Calque
 roadmap</a>.</p>
+<h2 id="positional-arguments-in-contracts"><a class="header" href="#positional-arguments-in-contracts">Positional arguments in contracts</a></h2>
+<p>In <code>requires</code> and <code>ensures</code>, <code>arg-0</code> refers to the first argument, <code>arg-1</code>
+to the second, and so on. Each position refers to a whole argument before
+destructuring. For example, this function takes one pair. Its precondition
+bounds both fields so the addition fits in an <code>Int</code>.</p>
+<pre><code class="language-que">(sig add ({Int Int} -&gt; Int)
+  (requires (and (&gt;= (fst arg-0) 0) (&lt;= (fst arg-0) 10)
+                 (&gt;= (snd arg-0) 0) (&lt;= (snd arg-0) 10)))
+  (ensures (= result (+ (fst arg-0) (snd arg-0)))))
+(let add (lambda ({a b}) (+ a b)))
+</code></pre>
+<p>A contract can mix named and positional references. For example, in
+<code>(lambda (x _ y) ...)</code>, <code>x</code> and <code>arg-0</code> refer to the same value, <code>arg-1</code>
+refers to the ignored argument, and <code>arg-2</code> refers to <code>y</code>. Nested patterns
+still occupy one position. The aliases exist only in contracts. An
+out-of-range position or a name that denotes two different parameters is
+an error.</p>
+<p>The equality in the example describes the result. Strict checking also
+requires evidence that the arithmetic is safe, supplied here by the bounds.</p>
+<h2 id="local-function-contracts"><a class="header" href="#local-function-contracts">Local function contracts</a></h2>
+<p>A signature belongs to its binding in the same scope. A local function may
+refer to an immutable value captured from its enclosing function. Once its
+body verifies, its postcondition can establish facts about a call returned
+from the enclosing function, including calls in conditional branches.</p>
+<p>A recursive call can use its own postcondition as an induction hypothesis
+only when termination analysis proves a decreasing measure. Every recursive
+call must also satisfy the precondition. A local definition that shadows an
+outer function must establish its own guarantees.</p>
 <h2 id="entry-values-in-postconditions"><a class="header" href="#entry-values-in-postconditions">Entry values in postconditions</a></h2>
 <p>An <code>ensures</code> clause may refer to a named parameter’s call-entry value using
 <code>(old parameter)</code>. It is contract-only syntax: it does not produce a runtime
@@ -3742,9 +3808,17 @@ new tables. <code>Table/count</code> and <code>Table/frequency</code> build coun
 (Heap/peek! heap)                         ; 1
 (Heap/pop! before? heap)
 </code></pre>
-<p><code>Que/new</code> creates a deque with a default value. Use <code>Que/append!</code>/<code>Que/push!</code>
-and <code>Que/prepend!</code> to add at either end; <code>Que/pop!</code> and <code>Que/tail!</code> remove;
-<code>Que/first</code>, <code>Que/last</code>, <code>Que/peek</code>, <code>Que/get</code>, and <code>Que/at</code> read it.</p>
+<p>Create an empty deque with <code>(Que/new)</code> or pass a single vector to
+<code>Vector-&gt;Que</code>. Guard reads when the deque might be empty.</p>
+<pre><code class="language-que">(let q (Que/new))
+(Que/append! 2 q)
+(Que/prepend! 1 q)
+(Que/append! 3 q)
+(Que/reverse! q)
+(Que/at -1 q)                             ; 1
+(Que/deque! q)
+(Que-&gt;Vector q)                           ; [2 1]
+</code></pre>
 <pre><code class="language-que">(let matrix (Matrix/new (lambda (y x) (+ (* y 10) x)) 3 2))
 ; [[0 1] [10 11] [20 21]]
 (Matrix/in-bounds? 1 2 matrix)            ; true
@@ -3929,7 +4003,8 @@ and <code>random/dec</code>; mathematical constants live under <code>const/dec/*
 <li>Deques: <code>Que/new</code>, <code>Que/length</code>, <code>Que/empty?</code>, <code>Que/not-empty?</code>,
 <code>Que/get</code>, <code>Que/at</code>, <code>Que/peek</code>, <code>Que/first</code>, <code>Que/last</code>, <code>Que/append!</code>,
 <code>Que/enque!</code>, <code>Que/push!</code>, <code>Que/prepend!</code>, <code>Que/pop!</code>, <code>Que/tail!</code>,
-<code>Que/deque!</code>, and <code>Que/empty!</code>.</li>
+<code>Que/deque!</code>, <code>Que/empty!</code>, <code>Que/reverse!</code>, <code>Que/balance?</code>, <code>Que/balance!</code>,
+<code>Vector-&gt;Que</code>, and <code>Que-&gt;Vector</code>.</li>
 <li>Matrices: <code>Matrix/new</code>, <code>Matrix/in-bounds?</code>, <code>Matrix/for/i</code>, and
 <code>Matrix-&gt;String</code>. <code>neighborhood/*</code> constants provide common coordinate
 kernels.</li>
@@ -4100,9 +4175,29 @@ you need a deterministic displayed vector, convert with <code>Set-&gt;Vector</co
 the result.</p>
 <h2 id="heap-and-deque"><a class="header" href="#heap-and-deque">Heap and deque</a></h2>
 <p><code>Heap/*</code> implements a mutable binary heap using a caller-supplied comparison
-predicate. <code>Que/*</code> provides a deque-like structure backed by vectors, with
-operations such as <code>Que/push!</code>, <code>Que/prepend!</code>, <code>Que/first</code>, <code>Que/last</code>, and
-<code>Que/deque!</code>.</p>
+predicate.</p>
+<p><code>(Que/new)</code> creates a fresh empty deque. The compiler infers the element
+type from use. When migrating, drop the default argument from both
+<code>Que/new</code> and <code>Vector-&gt;Que</code>. For example, <code>(Vector-&gt;Que [1 2 3])</code> starts
+with three elements. <code>(Que-&gt;Vector q)</code> returns a fresh vector in logical
+order, including <code>[]</code> for an empty deque.</p>
+<ul>
+<li><code>Que/append!</code>, <code>Que/push!</code> and <code>Que/enque!</code> add at the back.
+<code>Que/prepend!</code> adds at the front.</li>
+<li><code>Que/deque!</code> and <code>Que/tail!</code> remove the front. <code>Que/pop!</code> removes the back.
+Removing from an empty deque does nothing. <code>Que/empty!</code> clears both sides.</li>
+<li><code>Que/first</code> and <code>Que/peek</code> read the front. <code>Que/last</code> reads the back.
+These require a nonempty deque. Check <code>Que/empty?</code> before reading.</li>
+<li>For length <em>n</em>, <code>Que/get</code> accepts indices from 0 through <em>n</em> − 1.
+<code>Que/at</code> also accepts −<em>n</em> through −1, with −1 denoting the last element.
+Invalid reads, including empty reads, trap with bounds checks enabled.</li>
+</ul>
+<p>The logical sequence is the reversed left vector followed by the right
+vector. <code>(Que/reverse! q)</code> exchanges the two references in O(1) time and
+returns unit. Length and indexed reads also take O(1) time. End operations
+take amortized O(1) time with dynamic vectors. A removal from an exhausted
+side lazily redistributes roughly half the elements to each side. An
+explicit <code>Que/balance!</code> can cost O(n), as can either conversion.</p>
 <p>These structures favor explicit mutation and predictable representation over
 hidden GC behavior. Use the public namespace functions rather than relying on
 their internal vector layout.</p>

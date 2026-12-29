@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4227a23c.js";
+            window.path_to_searchindex_js = "../searchindex-0a326ac1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e7d8c043.js"></script>
@@ -263,6 +263,28 @@ later division statically safe:</p>
 <p><code>requires</code> and <code>ensures</code> work with <code>letrec</code> just as they do with <code>let</code>. The
 precondition is available while checking the recursive body; recursive calls
 are still checked normally, and contracts never remove a runtime safety check.</p>
+<p>When termination has independently been established, Calque can use a
+recursive function’s verified postcondition as an induction hypothesis for
+its strictly smaller recursive calls. This is ordinary contract composition,
+not a rule for a particular library function. For example, the verifier proves
+that this recursive copy preserves length:</p>
+<pre><code class="language-que">(sig mycopy
+  ([T] -&gt; [T])
+  (ensures (= (length result) (length xs))))
+
+(letrec mycopy
+  (lambda (xs)
+    (if (empty? xs)
+        []
+        (block
+          (let tail (mycopy (cdr xs)))
+          (cons [(car xs)] tail)))))
+</code></pre>
+<p>The same contract syntax can express relations across multiple arguments—for
+example, a reverse with an accumulator may state that its output length is the
+sum of the input and accumulator lengths. Proving those accumulator-changing
+inductive steps is a planned extension; until then, Calque conservatively
+reports the postcondition as unproven rather than assuming it.</p>
 <p>Contracts also follow an immutable function alias, so <code>(let f singleton)</code>
 retains the same <code>requires</code> and verified <code>ensures</code> facts at a direct <code>(f ...)</code>
 call.</p>
