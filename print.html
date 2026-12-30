@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0a326ac1.js";
+            window.path_to_searchindex_js = "searchindex-ffb71a4a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e7d8c043.js"></script>
@@ -180,31 +180,148 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
-<p>Calque is a small, statically typed, expression-oriented Lisp and its
-WebAssembly toolchain. It parses and type-checks a program, optimizes the typed
-AST, lowers it to WebAssembly, and ships the <code>que</code> CLI, formatter, language
-servers, runtime integration, and editor integrations.</p>
-<blockquote>
-<p><strong>Why <code>que</code>?</strong> Calque is the language and toolchain name. <code>que</code> is its
-compact technical spelling: the command is <code>que</code>, source files end in
-<code>.que</code>, project configuration is <code>que.toml</code>, and the language server is
-<code>quelsp</code>.</p>
-</blockquote>
-<p>Calque is designed for a particular trade-off: write direct functional code
-when it is the clearest model, and drop into explicit vectors, loops, and
-mutation when a program needs predictable work and memory behavior. The
-compiler type-checks the whole program before generating Wasm, and can explain
-many safety and optimization facts it proves.</p>
-<pre><code class="language-que">(let sum-squares
-  (lambda (xs)
-    (|&gt; xs
-        (map (lambda (x) (* x x)))
-        sum)))
-
-(sum-squares [1 2 3 4 5])
-; 55
+<p>Calque is a statically typed Lisp for writing scripts. I built it to find out
+how much a compiler can tell me about a program’s safety while I’m still
+writing it.</p>
+<p>Take <code>(map square xs)</code>. I want to write those three words and have the
+compiler point to that call if the numbers in <code>xs</code> might be too large to
+square. I also want to be able to follow the code all the way down to the
+loop that runs it.</p>
+<p>— Anthony Tonev</p>
+<h2 id="discover-calque-in-five-minutes"><a class="header" href="#discover-calque-in-five-minutes">Discover Calque in five minutes</a></h2>
+<p>Run the first example in the <a href="https://at-290690.github.io/rust-lisp/que/#editor">playground</a>
+or save it as <code>tour.que</code> and run <code>que tour.que</code> after <a href="#installation">installation</a>.
+Each Calque example below is a complete program.</p>
+<h3 id="follow-the-data"><a class="header" href="#follow-the-data">Follow the data</a></h3>
+<p>What’s the sum of the squares of the even numbers from 1 to 6?</p>
+<pre><code class="language-que">(|&gt; [1 2 3 4 5 6]
+    (filter even?)
+    (map square)
+    (sum))
+; 56
 </code></pre>
-<h2 id="what-calque-provides"><a class="header" href="#what-calque-provides">What Calque provides</a></h2>
+<p>Read it from top to bottom. The even numbers are <code>[2 4 6]</code>. Squaring them
+gives <code>[4 16 36]</code>. Adding those gives <code>56</code>. The <a href="#pipelines-and-composition">pipeline</a>
+passes each result as the last argument of the next call, so <code>(map square)</code>
+receives both a function and a vector.</p>
+<p>Where does the loop live? Look inside
+<a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/lisp/fp.que#L284-L291"><code>sum</code></a>.
+It’s written in Calque and updates a local running total. Callers can use
+<code>sum</code> without thinking about the index or accumulator. The implementation
+can use <a href="#mutation-and-capacity">explicit mutation</a> without changing its input.</p>
+<h3 id="change-one-number"><a class="header" href="#change-one-number">Change one number</a></h3>
+<p>Replace the final <code>6</code> with <code>50000</code>. Both programs still have the inferred
+result type <code>Int</code>. Now run the modified program in strict mode.</p>
+<pre><code class="language-sh">que tour.que --strict-debug
+</code></pre>
+<p>In the editor, put <code>; use-strict-errors!</code> on the first line instead.
+The compiler flags <strong><code>(map square)</code></strong> before the program runs. The number
+50,000 passes the evenness test, and its square, 2,500,000,000, exceeds
+the largest signed 32-bit integer, 2,147,483,647.</p>
+<p>Try <code>346</code> in the same position. The verifier can bound the inputs to
+<code>square</code> and the warning goes away. With an unknown input, the same
+warning can mean the compiler lacks enough information to prove safety.
+<a href="#correctness-analysis">Correctness analysis</a> explains what it can infer
+and how to inspect a warning.</p>
+<h3 id="give-failure-a-type"><a class="header" href="#give-failure-a-type">Give failure a type</a></h3>
+<p>What if large values are legitimate input? Here the caller gets a result
+for every number, including the ones that cannot be squared safely.</p>
+<pre><code class="language-que">; use-strict-errors!
+(enum Square (Squared value Int) Overflow)
+
+(let try-square
+  (lambda (x)
+    (if (*/safe? x x)
+        (Squared (* x x))
+        Overflow)))
+
+(let describe
+  (lambda (result)
+    (match result
+      (Squared n) (Integer-&gt;String n)
+      Overflow "too large")))
+
+(map describe (map try-square [12 50000]))
+; ["144" "too large"]
+</code></pre>
+<p>The guard <code>*/safe?</code> checks whether the multiplication fits. Inside the
+true branch the verifier knows why <code>(* x x)</code> is safe. Hindley–Milner
+<a href="#inference-and-signatures">inference</a> gives <code>try-square</code> the type
+<code>Int -&gt; Square</code>. The first <code>map</code> produces a vector of results. The second
+turns each result into text.</p>
+<p>Remove <code>Overflow "too large"</code> from <code>match</code>, leaving the closing parentheses
+in place. The compiler reports <code>non-exhaustive match on Square: missing Overflow</code>. That’s the benefit of a <a href="#enums-and-matching">closed enum</a>
+here. A failed calculation can never be mistaken for a successful zero.</p>
+<h3 id="look-inside-the-compiler"><a class="header" href="#look-inside-the-compiler">Look inside the compiler</a></h3>
+<p>Restore the original six numbers in <code>tour.que</code>. These commands let you
+inspect the program at three stages without running it.</p>
+<pre><code class="language-sh">que tour.que --emit source --out expanded.que
+que explain tour.que --opt
+que tour.que --opt --emit wat --out tour.wat
+</code></pre>
+<p>At the end of <code>expanded.que</code> you’ll find
+<code>(sum (map square (filter even? (vector 1 2 3 4 5 6))))</code>.
+The pipeline has become ordinary nested calls. The compiler
+<a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/eclisp/src/infer.rs">infers types</a>
+and <a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/src/static_analysis.rs">checks safety properties</a>. The <a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/src/op.rs">optimizer</a>
+rewrites the typed program before the
+<a href="#webassembly-target">WebAssembly backend</a> generates code.</p>
+<p>Start with the result type and correctness findings in <code>que explain</code>.
+Then look at the allocation counts. They give you a concrete way to ask
+what the functional pipeline costs. The report describes the generated
+code. Measuring runtime still takes a benchmark.</p>
+<h3 id="test-the-compiler-itself"><a class="header" href="#test-the-compiler-itself">Test the compiler itself</a></h3>
+<p>What should happen to a row when you clear the vector that held it?</p>
+<pre><code class="language-que">(let f (lambda (q)
+  (let r q)
+  (let x (get 0 q))
+  (empty! r)
+  [x]))
+(f [[1]])
+; [[1]]
+</code></pre>
+<p>This is a <a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/tests/ownership_audit/minimized/alias-clear.que">reduced regression case</a>
+from the ownership audit. The names <code>r</code> and <code>q</code> refer to the same outer
+vector. Clearing it removes its reference to the inner row, but <code>x</code> still
+needs that row. The compiler must keep it alive.</p>
+<p>Run this example with <code>--debug</code> and you’ll also see a warning at
+<code>(get 0 q)</code>. This call supplies a row, but the function itself accepts an
+empty vector too. The test checks what happens to the row on this input.
+The verifier asks whether the read is safe for every input the function accepts.</p>
+<p>The original audit covered 677 programs. One class of failures involved
+mutations through aliases changing values read earlier. Today the
+<a href="https://github.com/AT-290690/que-script/tree/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/tests/ownership_audit">ownership tests</a>
+compare results against expected values across checked Wasm, optimized
+Wasm and native C. Separate checks count live objects, retains and releases.
+A program can print the right answer and still leak memory.</p>
+<h3 id="read-the-same-pipeline-in-clojure"><a class="header" href="#read-the-same-pipeline-in-clojure">Read the same pipeline in Clojure</a></h3>
+<pre><code class="language-clojure">(-&gt;&gt; [1 2 3 4 5 6]
+     (filter even?)
+     (map #(* % %))
+     (reduce +))
+; 56
+</code></pre>
+<p>Both pipelines pass the collection last. Clojure’s <code>filter</code> and <code>map</code>
+produce lazy sequences here. Calque’s collection functions are eager and
+return vectors. That distinction matters if you only need the first result.</p>
+<p>For a different view, paste the original Calque program into the
+<a href="https://at-290690.github.io/rust-lisp/que/#transpilers">transpiler</a>
+and select Clojure. Compare the generated code with the hand-written
+version above. The experimental
+<a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/miscs/transpilers/clojure.rs">Clojure backend</a>
+emits source with helpers for Calque operations such as vector mutation.
+It supports a subset of the language and does not provide the Wasm
+runtime’s safety checks.</p>
+<h2 id="where-to-go-next"><a class="header" href="#where-to-go-next">Where to go next</a></h2>
+<p><a href="#getting-started">Getting started</a> walks through your first script.
+For more depth, explore the <a href="#language-tour">language tour</a> or read about
+<a href="#memory-management-and-ownership">memory management and ownership</a>.</p>
+<blockquote>
+<p><strong>Why <code>que</code>?</strong> Calque is the language and toolchain name. The command is
+<code>que</code>, source files end in <code>.que</code>, project configuration lives in
+<code>que.toml</code>, and the language server is <code>quelsp</code>.</p>
+</blockquote>
+<h3 id="what-calque-provides"><a class="header" href="#what-calque-provides">What Calque provides</a></h3>
 <ul>
 <li>Hindley–Milner type inference, polymorphic functions, and explicit <code>sig</code>
 declarations where a boundary needs a known type.</li>
