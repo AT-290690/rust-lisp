@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ffb71a4a.js";
+            window.path_to_searchindex_js = "searchindex-92948dd7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e7d8c043.js"></script>
@@ -182,14 +182,13 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
-<p>Calque is a statically typed Lisp for writing scripts. I built it to find out
-how much a compiler can tell me about a program’s safety while I’m still
-writing it.</p>
-<p>Take <code>(map square xs)</code>. I want to write those three words and have the
-compiler point to that call if the numbers in <code>xs</code> might be too large to
-square. I also want to be able to follow the code all the way down to the
-loop that runs it.</p>
-<p>— Anthony Tonev</p>
+<p>Calque is a statically typed Lisp for writing scripts. A program is a
+sequence of expressions. The last expression gives the program its result.</p>
+<p>In a function call, the function comes first. For example, <code>(map square xs)</code>
+calls <code>map</code> with two arguments, the function <code>square</code> and the vector <code>xs</code>.
+If <code>xs</code> contains integers, the compiler infers that the result is also
+a vector of integers. In strict mode, it also checks whether each square
+fits in an <code>Int</code>.</p>
 <h2 id="discover-calque-in-five-minutes"><a class="header" href="#discover-calque-in-five-minutes">Discover Calque in five minutes</a></h2>
 <p>Run the first example in the <a href="https://at-290690.github.io/rust-lisp/que/#editor">playground</a>
 or save it as <code>tour.que</code> and run <code>que tour.que</code> after <a href="installation.html">installation</a>.
@@ -211,9 +210,10 @@ receives both a function and a vector.</p>
 It’s written in Calque and updates a local running total. Callers can use
 <code>sum</code> without thinking about the index or accumulator. The implementation
 can use <a href="language/mutation.html">explicit mutation</a> without changing its input.</p>
-<h3 id="change-one-number"><a class="header" href="#change-one-number">Change one number</a></h3>
-<p>Replace the final <code>6</code> with <code>50000</code>. Both programs still have the inferred
-result type <code>Int</code>. Now run the modified program in strict mode.</p>
+<h3 id="check-whether-the-arithmetic-is-safe"><a class="header" href="#check-whether-the-arithmetic-is-safe">Check whether the arithmetic is safe</a></h3>
+<p>Replace the final <code>6</code> with <code>50000</code>. The sum still has the inferred type
+<code>Int</code>, but the values flowing through the pipeline have changed.
+Run the modified program in strict mode.</p>
 <pre><code class="language-sh">que tour.que --strict-debug
 </code></pre>
 <p>In the editor, put <code>; use-strict-errors!</code> on the first line instead.
@@ -221,8 +221,8 @@ The compiler flags <strong><code>(map square)</code></strong> before the program
 50,000 passes the evenness test, and its square, 2,500,000,000, exceeds
 the largest signed 32-bit integer, 2,147,483,647.</p>
 <p>Try <code>346</code> in the same position. The verifier can bound the inputs to
-<code>square</code> and the warning goes away. With an unknown input, the same
-warning can mean the compiler lacks enough information to prove safety.
+<code>square</code> and the diagnostic goes away. With an unknown input, the same
+diagnostic can mean the compiler lacks enough information to prove safety.
 <a href="language/correctness.html">Correctness analysis</a> explains what it can infer
 and how to inspect a warning.</p>
 <h3 id="give-failure-a-type"><a class="header" href="#give-failure-a-type">Give failure a type</a></h3>
@@ -272,7 +272,7 @@ rewrites the typed program before the
 Then look at the allocation counts. They give you a concrete way to ask
 what the functional pipeline costs. The report describes the generated
 code. Measuring runtime still takes a benchmark.</p>
-<h3 id="test-the-compiler-itself"><a class="header" href="#test-the-compiler-itself">Test the compiler itself</a></h3>
+<h3 id="follow-a-shared-vector-through-mutation"><a class="header" href="#follow-a-shared-vector-through-mutation">Follow a shared vector through mutation</a></h3>
 <p>What should happen to a row when you clear the vector that held it?</p>
 <pre><code class="language-que">(let f (lambda (q)
   (let r q)
@@ -282,20 +282,18 @@ code. Measuring runtime still takes a benchmark.</p>
 (f [[1]])
 ; [[1]]
 </code></pre>
-<p>This is a <a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/tests/ownership_audit/minimized/alias-clear.que">reduced regression case</a>
-from the ownership audit. The names <code>r</code> and <code>q</code> refer to the same outer
-vector. Clearing it removes its reference to the inner row, but <code>x</code> still
-needs that row. The compiler must keep it alive.</p>
+<p><code>(let r q)</code> gives the same vector a second name. Calling <code>(empty! r)</code>
+also empties <code>q</code>. By then, <code>x</code> already refers to the inner vector <code>[1]</code>,
+so that row stays alive. The final expression <code>[x]</code> puts it in a new
+outer vector, giving <code>[[1]]</code>.</p>
 <p>Run this example with <code>--debug</code> and you’ll also see a warning at
 <code>(get 0 q)</code>. This call supplies a row, but the function itself accepts an
 empty vector too. The test checks what happens to the row on this input.
 The verifier asks whether the read is safe for every input the function accepts.</p>
-<p>The original audit covered 677 programs. One class of failures involved
-mutations through aliases changing values read earlier. Today the
-<a href="https://github.com/AT-290690/que-script/tree/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/tests/ownership_audit">ownership tests</a>
-compare results against expected values across checked Wasm, optimized
-Wasm and native C. Separate checks count live objects, retains and releases.
-A program can print the right answer and still leak memory.</p>
+<p>Calque uses <a href="language/memory.html">reference counting</a> to keep shared values
+alive until their last owner releases them. This example is also an
+<a href="https://github.com/AT-290690/que-script/blob/fb2dbd13cf440c42a0bbc68d0db07bbca4bd9393/tests/ownership_audit/minimized/alias-clear.que">ownership regression test</a>
+for the WebAssembly and C backends.</p>
 <h3 id="read-the-same-pipeline-in-clojure"><a class="header" href="#read-the-same-pipeline-in-clojure">Read the same pipeline in Clojure</a></h3>
 <pre><code class="language-clojure">(-&gt;&gt; [1 2 3 4 5 6]
      (filter even?)
