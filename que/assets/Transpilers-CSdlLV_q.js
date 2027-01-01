@@ -1,0 +1,39 @@
+import{c as P,r as o,j as e,M as U,A as q,R as D,C as I,a as F,b as A,D as W}from"./index-D-URh8o1.js";/**
+ * @license lucide-react v0.487.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const _=[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]],G=P("arrow-up-right",_),E={Recursion:`(letrec factorial
+  (lambda (n)
+    (if (<= n 1)
+        1
+        (* n (factorial (- n 1))))))
+
+(factorial 6)`,"Pipeline fusion":`(let xs [1 2 3 4 5 6])
+
+(|> xs
+  (filter even?)
+  (map square)
+  (sum))`,Records:`(record Point x Int y Int)
+
+(let distance-squared
+  (lambda (point)
+    (let x (Point/x point))
+    (let y (Point/y point))
+    (+ (* x x) (* y y))))
+
+(distance-squared (Point 3 4))`,"Pattern matching":`(enum Reply T Empty (Found value T))
+
+(let reply (Found 42))
+
+(match reply
+  Empty 0
+  (Found value) value)`,Vectors:`(let scores [12 15 18])
+(push! 21 scores)
+
+(+ (get 0 scores)
+   (get 3 scores))`},T={clj:"Clojure",js:"JavaScript",ml:"OCaml",wat:"Wasm",c:"C"},M={clj:"https://tryclojure.org/",js:"https://at-290690.github.io/js/",ml:"https://ocaml.org/play"},g="Try program",N={...E};let R="Recursion";function H(n,r,s){const a=o.useRef(null),i=o.useRef(0),[p,c]=o.useState();return o.useEffect(()=>()=>{var h;return(h=a.current)==null?void 0:h.terminate()},[]),o.useEffect(()=>{if(!n.trim())return;const h=++i.current;let x;const l=u=>{var j;u.id===h&&(window.clearTimeout(x),"error"in u&&u.restart&&((j=a.current)==null||j.terminate(),a.current=null),c({input:n,target:r,optimize:s,data:u}))},C=window.setTimeout(()=>{try{const u=a.current??(a.current=new Worker(new URL(""+new URL("transpiler.worker-C7-0y5D2.js",import.meta.url).href,import.meta.url),{type:"module"}));u.onmessage=j=>l(j.data),u.onerror=()=>l({id:h,restart:!0,error:"Could not load the transpiler. Reload the page to retry."}),x=window.setTimeout(()=>l({id:h,restart:!0,error:"Translation timed out. Try a shorter program."}),15e3),u.postMessage({id:h,source:n,target:r,optimize:s})}catch(u){l({id:h,error:String(u),restart:!0})}},220);return()=>{window.clearTimeout(C),window.clearTimeout(x),a.current&&(a.current.onmessage=a.current.onerror=null)}},[n,r,s]),(p==null?void 0:p.input)===n&&p.target===r&&p.optimize===s?p.data:void 0}function $(n){if(n.length>5e4||n.includes(";"))return n;let r=0,s="";const a=[];for(const i of n.match(/"(?:\\.|[^"\\])*"|[()[\]{}]|\s+|[^()[\]{}"\s]+/g)??[])/^\s/.test(i)?i.includes(`
+`)||s.length>43||/(?:\[result|\]$|\)\))$/.test(s)?(a.push(s),s="  ".repeat(Math.min(r,10))):s+=i:("([{".includes(i)&&r++,")]}".includes(i)&&(r=Math.max(0,r-1)),s+=i);return[...a,s].join(`
+`)}function B(n,r){if(n==="clj")return $(r);if(n!=="c"&&n!=="js"||r.length>5e4||r.includes("`"))return r;let s=0;const a=[];let i="";const p=()=>{i.trim()&&a.push("  ".repeat(Math.min(s,12))+i.trim()),i=""};for(const c of r.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\/|[^"'{};\n/]+|[\s\S]/g)??[])c==="}"&&(p(),s=Math.max(0,s-1)),i+=c,(c===";"||c==="{"||c===`
+`)&&p(),c==="{"&&s++;return p(),a.join(`
+`)}const J=/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'|\b(?:letfn|let|fn|fun|in|if|then|else|rec|defn|def|cond|reduce|const|return|function|new|true|false|match|with|type|open|nil|var|while|static|int|int32_t|void|module|func|export|local|loop|block|call|end|i32)\b|\b\d+\b)/g;function Q({text:n}){return e.jsx("pre",{tabIndex:0,"aria-label":"Generated code",children:e.jsx("code",{children:n.length>8e4?n:n.split(J).map((r,s)=>s%2?e.jsx("span",{className:/^[0-9]/.test(r)?"trs-number":/^["']/.test(r)?"trs-string":"trs-keyword",children:r},s):r)})})}function Y({theme:n,trySource:r}){const[s,a]=o.useState(r===void 0?R:g),[i,p]=o.useState(r??""),[c,h]=o.useState(r??N[R]),x=s===g?r??"":E[s],[l,C]=o.useState("clj"),[u,j]=o.useState(!0),[k,z]=o.useState(!1),[y,v]=o.useState(!1),m=o.useRef(null),f=H(c,l,u),d=f&&"source"in f?f:null,w="main."+l;o.useEffect(()=>{v(!1)},[d]),o.useEffect(()=>{if(!y)return;const t=window.setTimeout(()=>v(!1),1800);return()=>window.clearTimeout(t)},[y]);function S(t){s===g?p(t):N[s]=t,h(t)}async function O(){if(d)try{await navigator.clipboard.writeText(d.source),v(!0)}catch{window.prompt("Copy the complete program",d.source)}}function L(){if(!d)return;const t=document.createElement("a");t.href=URL.createObjectURL(new Blob([d.source],{type:"text/plain;charset=utf-8"})),t.download=w,t.click(),setTimeout(()=>URL.revokeObjectURL(t.href),1e3)}return e.jsxs("main",{className:"trs-page",children:[e.jsx("div",{className:"trs-heading",children:e.jsxs("div",{className:"page-title",children:[e.jsx(U,{name:"playground",className:"page-motif"}),e.jsxs("div",{children:[e.jsx("p",{className:"page-kicker",children:"Experimental"}),e.jsx("h1",{children:"Transpilers"})]})]})}),e.jsxs("div",{className:"trs-grid",children:[e.jsxs("section",{"aria-label":"Calque source",children:[e.jsxs("div",{className:"trs-bar",children:[e.jsx("strong",{children:"Calque"}),e.jsxs("select",{"aria-label":"Example",value:s,onChange:t=>{const b=t.target.value;b!==g&&(R=b),a(b),h(b===g?i:N[b])},children:[r!==void 0&&e.jsx("option",{children:g}),Object.keys(E).map(t=>e.jsx("option",{children:t},t))]}),e.jsx("button",{className:"trs-icon",title:"Format document","aria-label":"Format document",onClick:()=>{var t;return(t=m.current)==null?void 0:t.call(m)},children:e.jsx(q,{size:15})}),e.jsx("button",{className:"trs-icon",title:"Reset example","aria-label":"Reset example",disabled:c===x,onClick:()=>S(x),children:e.jsx(D,{size:14})})]}),e.jsx("div",{className:"trs-code",children:e.jsx(I,{code:c,hiddenPrelude:"",uiTheme:n,formatRef:m,onChange:S,onExecute:()=>{var t;return(t=m.current)==null?void 0:t.call(m)},isFullscreen:!1,onToggleFullscreen:()=>{},typeInfo:"",showHeader:!1,showSparkles:!1,lspEnabled:!0,fontSize:15,lineHeight:24},s)}),e.jsxs("div",{className:"trs-foot trs-options",children:[e.jsx("span",{className:"trs-type",role:"status",children:d?e.jsxs(e.Fragment,{children:[e.jsx(F,{size:14})," Result type ",e.jsx("strong",{children:d.type})]}):c.trim()?f?"Check the source":"Checking types…":"Waiting for source"}),e.jsxs("label",{children:[e.jsx("input",{type:"checkbox",checked:u,onChange:t=>j(t.target.checked)})," Optimise"]})]})]}),e.jsxs("section",{"aria-label":"Generated source",children:[e.jsxs("div",{className:"trs-bar",children:[e.jsx("div",{className:"trs-targets",role:"group","aria-label":"Target language",children:Object.keys(T).map(t=>e.jsx("button",{"aria-pressed":t===l,onClick:()=>C(t),children:T[t]},t))}),e.jsx("button",{className:"trs-icon",title:"Copy complete program","aria-label":"Copy complete program",disabled:!d,onClick:O,children:y?e.jsx(F,{size:15}):e.jsx(A,{size:15})}),e.jsx("button",{className:"trs-icon",title:"Download "+w,"aria-label":"Download "+w,disabled:!d,onClick:L,children:e.jsx(W,{size:15})})]}),e.jsx("div",{className:"trs-code",children:d?e.jsx(Q,{text:k?d.source:B(l,d.body)},l+String(k)+String(u)):f&&"error"in f?e.jsx("pre",{role:"alert",children:f.error}):e.jsx("p",{role:"status",children:c.trim()?"Translating…":"Enter Calque source to begin."})}),e.jsxs("div",{className:"trs-foot trs-options",children:[e.jsx("span",{role:"status",children:y?"Copied "+w:w}),M[l]&&e.jsxs("a",{className:"trs-playground",href:M[l],target:"_blank",rel:"noopener noreferrer",children:[T[l]," playground ",e.jsx(G,{size:14,"aria-hidden":"true"})]}),e.jsxs("label",{children:[e.jsx("input",{type:"checkbox",checked:k,onChange:t=>z(t.target.checked)})," Show runtime helpers"]})]})]})]}),e.jsxs("p",{className:"trs-note",children:[l==="wat"?"Wasm is shown in WebAssembly text format (.wat).":l==="c"?"The direct C backend emits GNU C11 source.":"These experimental targets support a subset of CalQue without host imports, WASI or native FFI."," Copy and download include all runtime helpers."]})]})}export{Y as default};
